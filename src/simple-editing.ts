@@ -2,7 +2,7 @@ import type { RichEditor } from './rich-editor';
 import { t } from './i18n';
 
 /**
- * Easy edit: a labeled toolbar under the header for people who do not write
+ * Easy edit: an icon toolbar under the header for people who do not write
  * Markdown. Its buttons carry `data-format`, so the editor runs them exactly
  * like the selection toolbar; this module adds the switch, the block menu,
  * the table size grid and the empty-line hint.

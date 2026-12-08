@@ -5,6 +5,7 @@ import { refreshDiagramThemes } from './diagrams';
 import { RichEditor } from './rich-editor';
 import { simpleEditing } from './simple-editing';
 import { insertDialogs, type DialogMessage } from './insert-dialogs';
+import { tooltips } from './tooltip';
 import 'prosemirror-view/style/prosemirror.css';
 import 'prosemirror-tables/style/tables.css';
 import 'prosemirror-gapcursor/style/gapcursor.css';
@@ -429,6 +430,7 @@ function revealAnchor(fragment: string): boolean {
   return true;
 }
 const contextual = contextualUI(() => editor);
+tooltips();
 const post = (message: unknown) => vscode.postMessage(message);
 const simple = simpleEditing({ editor: () => editor, post });
 const dialogs = insertDialogs({ editor: () => editor, post, feedback, saveImage });

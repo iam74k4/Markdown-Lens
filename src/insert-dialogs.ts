@@ -113,7 +113,7 @@ export function insertDialogs(options: {
       if (/^\.{0,2}\//.test(href)) { start = 'file'; wantedFile = href; } else linkUrl.value = href;
     }
     $('link-title').textContent = href ? t('リンクを編集') : t('リンクを追加');
-    $('link-apply').textContent = href ? t('更新') : t('追加する');
+    $('link-apply-label').textContent = href ? t('更新') : t('追加する');
     $('link-remove').hidden = !href;
     error('link-error'); setKind(start);
     linkDialog.showModal();
@@ -159,7 +159,7 @@ export function insertDialogs(options: {
     imageSrc.value = current?.src ?? ''; imageAlt.value = current?.alt ?? '';
     pickRequest = ''; busy(false); setStatus();
     $('image-title').textContent = current ? t('画像を編集') : t('画像を挿入');
-    $('image-apply').textContent = current ? t('更新') : t('挿入');
+    $('image-apply-label').textContent = current ? t('更新') : t('挿入');
     imageDialog.showModal();
     (current ? imageAlt : $('image-choose')).focus();
   }
@@ -176,7 +176,7 @@ export function insertDialogs(options: {
     try {
       const src = await options.saveImage(file);
       if (!imageDialog.open) return;
-      imageSrc.value = src; setStatus(t('画像を保存しました。説明を書いて「{0}」を押します。', $('image-apply').textContent ?? '')); imageAlt.focus();
+      imageSrc.value = src; setStatus(t('画像を保存しました。説明を書いて「{0}」を押します。', $('image-apply-label').textContent ?? '')); imageAlt.focus();
     } catch (reason) { if (imageDialog.open) setStatus(reason instanceof Error ? reason.message : String(reason), true); }
     finally { busy(false); }
   }
@@ -225,7 +225,7 @@ export function insertDialogs(options: {
         if (!imageDialog.open || message.cancelled) { setStatus(); return true; }
         if (message.error || !message.src) { setStatus(message.error ?? t('画像を読み込めませんでした。'), true); return true; }
         imageSrc.value = message.src;
-        setStatus(t('「{0}」を選びました。説明を書いて「{1}」を押します。', message.name ?? message.src, $('image-apply').textContent ?? ''));
+        setStatus(t('「{0}」を選びました。説明を書いて「{1}」を押します。', message.name ?? message.src, $('image-apply-label').textContent ?? ''));
         imageAlt.focus();
         return true;
       }

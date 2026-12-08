@@ -183,7 +183,7 @@ try {
   console.log('accessibility tree: tables, MathML, review buttons, editor textbox and alerts are exposed with names');
   await audit.close();
 
-  // Easy edit: a header switch shows labeled buttons, a block menu, a table size grid and
+  // Easy edit: a header switch shows icon buttons with named tooltips, a block menu, a table size grid and
   // link and image dialogs that write the Markdown for people who do not know it.
   const easy = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   const easyErrors = []; easy.on('pageerror', e => easyErrors.push(e.message)); easy.on('console', m => { if (m.type() === 'error') easyErrors.push(m.text()); });
@@ -209,11 +209,29 @@ try {
   await expect(easy.locator('#simple-toolbar')).toBeHidden();
   await send(easy, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
   await expect(easy.locator('#simple-toolbar')).toBeVisible();
-  for (const label of ['太字', '箇条書き', '番号付き', 'チェック', '表', '画像', 'リンク', '引用', '区切り線', '元に戻す']) await expect(easy.locator('#simple-toolbar').getByText(label, { exact: true })).toBeVisible();
-  // One Tab stop; arrow keys move along the bar.
+  for (const name of ['太字', '斜体', '箇条書き', '番号付きリスト', 'チェックリスト', '表を挿入', '画像を挿入', 'リンクを追加', '引用', '区切り線', '元に戻す', 'やり直す']) await expect(easy.locator('#simple-toolbar').getByRole('button', { name, exact: true })).toBeVisible();
+  // Icon buttons name themselves in a tooltip, with the shortcut for this platform.
+  const tip = easy.locator('.ui-tooltip');
+  await expect(tip).toBeHidden();
+  await easy.locator('#simple-toolbar [data-format="bold"]').hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(/^太字/);
+  await expect(tip.locator('kbd')).toHaveText(['Ctrl', 'B']);
+  await expect(tip).toHaveAttribute('aria-hidden', 'true');
+  const boldBox = await easy.locator('#simple-toolbar [data-format="bold"]').boundingBox(), tipBox = await tip.boundingBox();
+  expect(tipBox.y).toBeGreaterThanOrEqual(boldBox.y + boldBox.height);
+  await easy.locator('#simple-toolbar [data-format="number"]').hover();
+  await expect(tip).toHaveText('番号付きリスト');
+  await easy.mouse.move(600, 600);
+  await expect(tip).toBeHidden();
+  await expect(easy.locator('#simple-toolbar [data-format="redo"]')).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+Z Meta+Shift+Z');
+  // One Tab stop; arrow keys move along the bar. Keyboard focus shows the tooltip at once; Escape hides it.
   await easy.locator('#more-tools').focus(); await easy.keyboard.press('Tab');
   await expect(easy.locator('#simple-block')).toBeFocused();
   await easy.keyboard.press('ArrowRight'); await expect(easy.locator('#simple-toolbar [data-format="bold"]')).toBeFocused();
+  await expect(tip).toBeVisible(); await expect(tip).toHaveText(/^太字/);
+  await easy.keyboard.press('Escape'); await expect(tip).toBeHidden();
+  await expect(easy.locator('#simple-toolbar [data-format="bold"]')).toBeFocused();
   await easy.keyboard.press('End'); await expect(easy.locator('#simple-toolbar [data-format="redo"]')).toBeFocused();
   // Block menu: 本文 → 大見出し, by keyboard.
   await easy.locator('.ProseMirror p', { hasText: 'リリースは' }).click(); await easy.waitForTimeout(60);
@@ -257,6 +275,9 @@ try {
   await expect(easy.locator('#link-headings .choice')).toHaveText(['議事録', '決まったこと', '決まったこと']);
   await easy.locator('#link-headings .choice').nth(2).click();
   await expect(easy.locator('#link-preview')).toHaveText('リンク先: #決まったこと-1');
+  // Key hints are decoration: the buttons are named by their words only.
+  await expect(easy.locator('#link-apply')).toHaveAccessibleName('追加する');
+  await expect(easy.locator('#link-cancel')).toHaveAccessibleName('キャンセル');
   await easy.locator('#link-apply').click();
   await expect(easy.locator('#link-dialog')).toBeHidden();
   await expect.poll(lastDraft).toContain('[案内文を準備する](#決まったこと-1)');
@@ -378,7 +399,7 @@ try {
   await easyScan('link dialog with headings'); await ea.keyboard.press('Escape');
   await ea.locator('#simple-toolbar [data-format="image"]').click(); await easyScan('image dialog'); await ea.keyboard.press('Escape');
   const easyTree = await ea.locator('#simple-toolbar').ariaSnapshot();
-  for (const expected of [/toolbar "かんたん編集ツールバー"/, /button "文字の種類 本文"/, /button "太字"/, /group "挿入"/, /button "表"/]) expect(easyTree, 'Easy edit accessibility tree').toMatch(expected);
+  for (const expected of [/toolbar "かんたん編集ツールバー"/, /button "文字の種類 本文"/, /button "太字"/, /group "挿入"/, /button "表を挿入"/, /button "番号付きリスト"/]) expect(easyTree, 'Easy edit accessibility tree').toMatch(expected);
   await expect(ea.locator('#simple-toolbar [data-format="bold"]')).toHaveAttribute('aria-pressed', 'false');
   await easyAudit.close();
   // Narrow windows: the bar wraps instead of scrolling sideways, and panels move below it.
@@ -412,25 +433,35 @@ try {
   await en.locator('#simple-block').click();
   await expect(en.locator('#simple-block-menu [role="menuitemradio"]')).toHaveText(['Large heading', 'Medium heading', 'Small heading', 'Paragraph', 'Code block']);
   await en.keyboard.press('Escape');
-  await expect(en.locator('#simple-toolbar')).toContainText('Numbered');
+  await expect(en.locator('#simple-toolbar').getByRole('button', { name: 'Numbered list', exact: true })).toBeVisible();
+  await expect(en.locator('#simple-toolbar').getByRole('button', { name: 'Insert table', exact: true })).toBeVisible();
+  await expect(en.locator('#link-apply-label')).toHaveText('Add');
+  await expect(en.locator('#image-apply-label')).toHaveText('Insert');
   expect(enErrors).toEqual([]);
   if (process.env.MARKDOWN_REVIEW_SCREENSHOTS) {
     const shot = await browser.newPage({ viewport: { width: 900, height: 820 }, deviceScaleFactor: 2 });
     await shot.goto(await page('ja'));
+    // VS Code's default dark theme, as the README images show it.
+    await shot.evaluate(() => {
+      document.body.classList.replace('vscode-light', 'vscode-dark');
+      document.documentElement.style.cssText += ';--vscode-editor-background:#1f1f1f;--vscode-editor-foreground:#cccccc;--vscode-descriptionForeground:#9d9d9d;--vscode-panel-border:#2b2b2b;--vscode-focusBorder:#0078d4;--vscode-editorWidget-background:#202020;--vscode-input-background:#313131;--vscode-input-border:#3c3c3c;--vscode-textLink-foreground:#4daafc';
+    });
     await expect.poll(() => posted(shot).then(m => m.some(x => x.type === 'ready'))).toBe(true);
     await send(shot, { type: 'update', state: state(before, after) });
     await expect(shot.locator('.ProseMirror .katex')).toHaveCount(2);
     await shot.waitForTimeout(500);
     await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'syntax-preview.png') });
-    // Easy edit: the labeled bar with the hint on a new line, and the link dialog.
+    // Easy edit: the icon bar with a tooltip and the hint on a new line, and the link dialog.
     const notes = '# 議事録\n\n日時：12月8日 10:00〜11:00\n\n## 決まったこと\n\n- リリースは12月15日\n- 案内文を準備する\n\n## 宿題\n\n';
     await shot.setViewportSize({ width: 900, height: 560 });
     await send(shot, { type: 'update', state: state(notes, notes, { name: '議事録.md', settings: { math: true, maxBytes: 524288, simpleEditing: true } }) });
     await expect(shot.locator('#simple-toolbar')).toBeVisible();
     await shot.locator('.ProseMirror h2', { hasText: '宿題' }).click(); await shot.waitForTimeout(60);
     await shot.keyboard.press('End'); await shot.waitForTimeout(60); await shot.keyboard.press('Enter'); await shot.waitForTimeout(60);
+    await shot.locator('#simple-toolbar [data-format="number"]').hover(); await expect(shot.locator('.ui-tooltip')).toBeVisible();
     await shot.waitForTimeout(200);
     await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'easy-edit.png') });
+    await shot.mouse.move(450, 500);
     await shot.locator('.ProseMirror li p', { hasText: '案内文' }).click(); await shot.waitForTimeout(60);
     await shot.keyboard.press('End'); await shot.waitForTimeout(60); await shot.keyboard.press('Shift+Home'); await shot.waitForTimeout(60);
     await shot.locator('#simple-toolbar [data-format="link"]').click();
