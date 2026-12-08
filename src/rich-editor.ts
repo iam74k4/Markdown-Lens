@@ -35,18 +35,15 @@ function markRule(pattern: RegExp, type: MarkType): InputRule {
   });
 }
 
-/** Hint text on the empty line being typed on. Hidden while an IME composes, so it never overlaps candidates. */
-const placeholderKey = new PluginKey<{ caret?: string; empty?: string }>('placeholder');
-const placeholderPlugin = new Plugin<{ caret?: string; empty?: string }>({
+/** Hint text in a document that is entirely empty. Hidden while an IME composes, so it never overlaps candidates. */
+const placeholderKey = new PluginKey<{ empty?: string }>('placeholder');
+const placeholderPlugin = new Plugin<{ empty?: string }>({
   key: placeholderKey,
   state: { init: () => ({}), apply: (tr, value) => tr.getMeta(placeholderKey) ?? value },
   props: { decorations(state) {
-    const { caret, empty } = placeholderKey.getState(state) ?? {}, doc = state.doc;
-    const blank = (node: PMNode | null | undefined) => node?.type === schema.nodes.paragraph && node.content.size === 0;
-    if (empty && doc.childCount === 1 && blank(doc.firstChild)) return DecorationSet.create(doc, [Decoration.node(0, doc.firstChild!.nodeSize, { class: 'empty-line empty-document', 'data-placeholder': empty })]);
-    const { $from, empty: collapsed } = state.selection;
-    if (!caret || !collapsed || $from.depth !== 1 || !blank($from.parent)) return null;
-    return DecorationSet.create(doc, [Decoration.node($from.before(), $from.after(), { class: 'empty-line', 'data-placeholder': caret })]);
+    const { empty } = placeholderKey.getState(state) ?? {}, doc = state.doc, first = doc.firstChild;
+    if (!empty || doc.childCount !== 1 || first?.type !== schema.nodes.paragraph || first.content.size) return null;
+    return DecorationSet.create(doc, [Decoration.node(0, first.nodeSize, { class: 'empty-document', 'data-placeholder': empty })]);
   } },
 });
 
@@ -242,7 +239,7 @@ export class RichEditor {
     const hint = placeholderKey.getState(this.view.state);
     this.view.updateState(EditorState.create({ doc: restoreNumbering(this.model.doc, rules), plugins: this.view.state.plugins }));
     // A reload keeps the hint text chosen for this panel.
-    if (hint?.caret || hint?.empty) this.view.updateState(this.view.state.apply(this.view.state.tr.setMeta(placeholderKey, hint).setMeta('addToHistory', false)));
+    if (hint?.empty) this.view.updateState(this.view.state.apply(this.view.state.tr.setMeta(placeholderKey, hint).setMeta('addToHistory', false)));
     this.decorate(); this.updateToolbar();
   }
   review(source: string, hunks: Hunk[], html: string): void {
@@ -470,11 +467,10 @@ export class RichEditor {
     const parent = this.view.state.selection.$from.parent;
     return parent.type === schema.nodes.heading ? `h${parent.attrs.level}` as BlockType : parent.type === schema.nodes.code_block ? 'code' : parent.type === schema.nodes.paragraph ? 'paragraph' : 'other';
   }
-  /** Hint on the empty line at the cursor (`caret`), and in a document that is entirely empty (`empty`). */
-  setPlaceholder(caret?: string, empty?: string): void {
-    const current = placeholderKey.getState(this.view.state);
-    if (current?.caret === caret && current?.empty === empty) return;
-    this.view.dispatch(this.view.state.tr.setMeta(placeholderKey, { caret, empty }).setMeta('addToHistory', false));
+  /** Hint shown in a document that is entirely empty. */
+  setPlaceholder(empty?: string): void {
+    if (placeholderKey.getState(this.view.state)?.empty === empty) return;
+    this.view.dispatch(this.view.state.tr.setMeta(placeholderKey, { empty }).setMeta('addToHistory', false));
   }
   /** Insert an empty table with a header row and put the cursor in its first cell. */
   insertTable(rows: number, columns: number): boolean {

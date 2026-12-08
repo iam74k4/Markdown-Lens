@@ -183,32 +183,54 @@ try {
   console.log('accessibility tree: tables, MathML, review buttons, editor textbox and alerts are exposed with names');
   await audit.close();
 
-  // Easy edit: a header switch shows icon buttons with named tooltips, a block menu, a table size grid and
-  // link and image dialogs that write the Markdown for people who do not know it.
+  // The editing toolbar: one row above Preview, lined up with the text and hidden from ⋯. Icon buttons with named
+  // tooltips, a block menu, a table size grid and link and image dialogs write the Markdown for people who do not know it.
   const easy = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   const easyErrors = []; easy.on('pageerror', e => easyErrors.push(e.message)); easy.on('console', m => { if (m.type() === 'error') easyErrors.push(m.text()); });
   await easy.goto(await page('ja'));
   await expect.poll(() => posted(easy).then(m => m.some(x => x.type === 'ready'))).toBe(true);
   const minutes = '# 議事録\n\n## 決まったこと\n\nリリースは12月15日\n\n## 決まったこと\n\n案内文を準備する\n';
-  const off = { math: true, maxBytes: 524288, simpleEditing: false };
+  const off = { math: true, maxBytes: 524288, toolbar: true };
   await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
   const lastDraft = () => posted(easy).then(m => m.filter(x => x.type === 'draft').at(-1)?.text ?? '');
   // The editor reads caret moves from the browser asynchronously; pause like a person would before Enter.
   const key = async name => { await easy.keyboard.press(name); await easy.waitForTimeout(60); };
-  await expect(easy.locator('#simple-toolbar')).toBeHidden();
-  await expect(easy.locator('#simple-editing')).toHaveAccessibleName('かんたん編集');
-  await easy.locator('#simple-editing').click();
-  await expect(easy.locator('#simple-editing')).toHaveAttribute('aria-pressed', 'true');
+  // On by default, with nothing to switch in the header: the view switch and ⋯ only.
   await expect(easy.locator('#simple-toolbar')).toBeVisible();
-  expect((await posted(easy)).filter(m => m.type === 'setSimpleEditing')).toEqual([{ type: 'setSimpleEditing', value: true }]);
+  await expect(easy.locator('#simple-toolbar')).toHaveAccessibleName('編集ツールバー');
+  await expect(easy.locator('.view-controls button')).toHaveCount(3);
+  // Its first control starts where the text starts.
+  const columnGap = async () => {
+    const bar = await easy.locator('#simple-block-label').boundingBox();
+    const text = await easy.locator('.ProseMirror p').first().evaluate(p => { const range = document.createRange(); range.selectNodeContents(p); return range.getClientRects()[0].left; });
+    return Math.abs(bar.x - text);
+  };
+  expect(await columnGap()).toBeLessThanOrEqual(4);
+  // ⋯ lists only what the bar lacks while it is shown, and hides it with a checked item.
+  await easy.locator('#more-tools').click();
+  await expect(easy.locator('#insert-tools [data-format="mermaid"]')).toBeVisible();
+  for (const format of ['bullet', 'number', 'task', 'quote', 'rule', 'image', 'undo', 'redo']) await expect(easy.locator(`#insert-tools [data-format="${format}"]`)).toBeHidden();
+  await expect(easy.locator('#toggle-toolbar')).toHaveAccessibleName('ツールバーを表示');
+  await expect(easy.locator('#toggle-toolbar')).toHaveAttribute('aria-pressed', 'true');
+  await easy.locator('#toggle-toolbar').click();
+  await expect(easy.locator('#simple-toolbar')).toBeHidden();
+  await expect(easy.locator('#tools-panel')).toBeHidden();
+  expect((await posted(easy)).filter(m => m.type === 'setToolbar')).toEqual([{ type: 'setToolbar', value: false }]);
+  await easy.locator('#more-tools').click();
+  await expect(easy.locator('#toggle-toolbar')).toHaveAttribute('aria-pressed', 'false');
+  await expect(easy.locator('#insert-tools [data-format="bullet"]')).toBeVisible();
+  // Escape returns keyboard focus to ⋯, which names itself.
+  await easy.keyboard.press('Escape');
+  await expect(easy.locator('#more-tools')).toBeFocused();
+  await expect(easy.locator('.ui-tooltip')).toHaveText('その他の操作');
+  await easy.locator('#more-tools').evaluate(button => button.blur());
   // A host update that still carries the old setting does not undo the click; a real change does.
   await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
-  await expect(easy.locator('#simple-toolbar')).toBeVisible();
-  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
-  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
   await expect(easy.locator('#simple-toolbar')).toBeHidden();
-  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: { ...off, toolbar: false } }) });
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
   await expect(easy.locator('#simple-toolbar')).toBeVisible();
+  await expect(easy.locator('#toggle-toolbar')).toHaveAttribute('aria-pressed', 'true');
   for (const name of ['太字', '斜体', '箇条書き', '番号付きリスト', 'チェックリスト', '表を挿入', '画像を挿入', 'リンクを追加', '引用', '区切り線', '元に戻す', 'やり直す']) await expect(easy.locator('#simple-toolbar').getByRole('button', { name, exact: true })).toBeVisible();
   // Icon buttons name themselves in a tooltip, with the shortcut for this platform.
   const tip = easy.locator('.ui-tooltip');
@@ -353,15 +375,10 @@ try {
   await easy.locator('#image-cancel').click();
   await expect(easy.locator('#image-dialog')).toBeHidden();
   expect(await lastDraft()).not.toContain('clip.png');
-  // The hint on the empty line being typed on; hidden while an IME composes.
+  // A new empty line stays quiet: the only hint is in an empty document.
   await easy.waitForTimeout(60); await key('End'); await key('Enter');
-  await expect(easy.locator('.ProseMirror p.empty-line')).toHaveCount(1);
-  const hintText = () => easy.locator('.ProseMirror p.empty-line').evaluate(el => getComputedStyle(el, '::before').content);
-  await expect.poll(hintText).toBe('"文字を入力 ／ 上のボタンで見出し・リスト・表などを追加"');
-  await easyCdp.send('Input.imeSetComposition', { text: 'あ', selectionStart: 1, selectionEnd: 1 });
-  await expect.poll(() => easy.locator('.ProseMirror').evaluate(el => el.classList.contains('composing'))).toBe(true);
-  expect(await easy.locator('.ProseMirror p:has(+ *), .ProseMirror p').evaluateAll(ps => ps.map(p => getComputedStyle(p, '::before').content).filter(c => c.includes('文字を入力')))).toEqual([]);
-  await easyCdp.send('Input.insertText', { text: '' });
+  const emptyLines = await easy.locator('.ProseMirror p').evaluateAll(ps => ps.filter(p => !p.textContent).map(p => getComputedStyle(p, '::before').content));
+  expect(emptyLines.length).toBeGreaterThan(0); expect([...new Set(emptyLines)]).toEqual(['none']);
   // The MD view hides the bar; an empty document always shows where to start.
   await easy.locator('#toggle-source').click();
   await expect(easy.locator('#simple-toolbar')).toBeHidden();
@@ -373,14 +390,22 @@ try {
   await expect.poll(() => posted(blank).then(m => m.some(x => x.type === 'ready'))).toBe(true);
   await send(blank, { type: 'update', state: state('', '') });
   await expect(blank.locator('.ProseMirror p.empty-document')).toHaveAttribute('data-placeholder', 'ここに入力して書き始めます');
-  expect(await blank.locator('.ProseMirror p.empty-document').evaluate(el => getComputedStyle(el, '::before').content)).toBe('"ここに入力して書き始めます"');
+  const emptyHint = () => blank.locator('.ProseMirror p').first().evaluate(el => getComputedStyle(el, '::before').content);
+  expect(await emptyHint()).toBe('"ここに入力して書き始めます"');
+  // Hidden while an IME composes, so it never overlaps the candidates.
+  await blank.locator('.ProseMirror').click();
+  const blankCdp = await blank.context().newCDPSession(blank);
+  await blankCdp.send('Input.imeSetComposition', { text: 'あ', selectionStart: 1, selectionEnd: 1 });
+  await expect.poll(() => blank.locator('.ProseMirror').evaluate(el => el.classList.contains('composing'))).toBe(true);
+  expect(await emptyHint()).toBe('none');
+  await blankCdp.send('Input.insertText', { text: '' });
   await blank.close();
   // Accessibility of the bar, its menus and both dialogs.
   const easyAudit = await browser.newContext({ bypassCSP: true, viewport: { width: 1100, height: 900 } });
   const ea = await easyAudit.newPage();
   await ea.goto(await page('ja'));
   await expect.poll(() => posted(ea).then(m => m.some(x => x.type === 'ready'))).toBe(true);
-  await send(ea, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
+  await send(ea, { type: 'update', state: state(minutes, minutes, { settings: off }) });
   await expect(ea.locator('#simple-toolbar')).toBeVisible();
   await ea.addScriptTag({ path: resolve('node_modules/axe-core/axe.min.js') });
   const easyScan = async label => {
@@ -391,7 +416,7 @@ try {
     expect(violations, label).toEqual([]);
     console.log(`axe: ${label} — ${passed} rules passed, no serious or critical violations`);
   };
-  await easyScan('Easy edit toolbar');
+  await easyScan('editing toolbar');
   await ea.locator('.ProseMirror p', { hasText: 'リリースは' }).click();
   await ea.locator('#simple-block').click(); await easyScan('text style menu'); await ea.keyboard.press('Escape');
   await ea.locator('#simple-table').click(); await easyScan('table size grid'); await ea.keyboard.press('Escape');
@@ -399,14 +424,14 @@ try {
   await easyScan('link dialog with headings'); await ea.keyboard.press('Escape');
   await ea.locator('#simple-toolbar [data-format="image"]').click(); await easyScan('image dialog'); await ea.keyboard.press('Escape');
   const easyTree = await ea.locator('#simple-toolbar').ariaSnapshot();
-  for (const expected of [/toolbar "かんたん編集ツールバー"/, /button "文字の種類 本文"/, /button "太字"/, /group "挿入"/, /button "表を挿入"/, /button "番号付きリスト"/]) expect(easyTree, 'Easy edit accessibility tree').toMatch(expected);
+  for (const expected of [/toolbar "編集ツールバー"/, /button "文字の種類 本文"/, /button "太字"/, /group "挿入"/, /button "表を挿入"/, /button "番号付きリスト"/]) expect(easyTree, 'editing toolbar accessibility tree').toMatch(expected);
   await expect(ea.locator('#simple-toolbar [data-format="bold"]')).toHaveAttribute('aria-pressed', 'false');
   await easyAudit.close();
   // Narrow windows: the bar wraps instead of scrolling sideways, and panels move below it.
   for (const width of [360, 320]) {
     await easy.setViewportSize({ width, height: 700 });
     await easy.waitForTimeout(300);
-    await expect.poll(() => easy.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), { message: `no horizontal scroll with Easy edit at ${width}px` }).toBe(false);
+    await expect.poll(() => easy.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), { message: `no horizontal scroll with the toolbar at ${width}px` }).toBe(false);
     const header = await easy.locator('header.toolbar').evaluate(el => Math.round(el.getBoundingClientRect().height));
     expect(await easy.evaluate(() => document.documentElement.style.getPropertyValue('--header-height'))).toBe(`${header}px`);
   }
@@ -427,8 +452,8 @@ try {
   await expect(en.locator('.ProseMirror [data-alert="warning"]')).toHaveText('Warning');
   await expect(en.locator('#reviewed span')).toHaveText('Review all');
   await expect(en.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(en.locator('#simple-editing')).toHaveAccessibleName('Easy edit');
-  await en.locator('#simple-editing').click();
+  await expect(en.locator('#simple-toolbar')).toHaveAccessibleName('Editing toolbar');
+  await expect(en.locator('#toggle-toolbar')).toHaveAttribute('aria-label', 'Show toolbar');
   await expect(en.locator('#simple-block-label')).toHaveText('Paragraph');
   await en.locator('#simple-block').click();
   await expect(en.locator('#simple-block-menu [role="menuitemradio"]')).toHaveText(['Large heading', 'Medium heading', 'Small heading', 'Paragraph', 'Code block']);
@@ -451,23 +476,23 @@ try {
     await expect(shot.locator('.ProseMirror .katex')).toHaveCount(2);
     await shot.waitForTimeout(500);
     await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'syntax-preview.png') });
-    // Easy edit: the icon bar with a tooltip and the hint on a new line, and the link dialog.
+    // The editing toolbar with a tooltip, and the link dialog.
     const notes = '# 議事録\n\n日時：12月8日 10:00〜11:00\n\n## 決まったこと\n\n- リリースは12月15日\n- 案内文を準備する\n\n## 宿題\n\n';
     await shot.setViewportSize({ width: 900, height: 560 });
-    await send(shot, { type: 'update', state: state(notes, notes, { name: '議事録.md', settings: { math: true, maxBytes: 524288, simpleEditing: true } }) });
+    await send(shot, { type: 'update', state: state(notes, notes, { name: '議事録.md', settings: { math: true, maxBytes: 524288, toolbar: true } }) });
     await expect(shot.locator('#simple-toolbar')).toBeVisible();
     await shot.locator('.ProseMirror h2', { hasText: '宿題' }).click(); await shot.waitForTimeout(60);
     await shot.keyboard.press('End'); await shot.waitForTimeout(60); await shot.keyboard.press('Enter'); await shot.waitForTimeout(60);
     await shot.locator('#simple-toolbar [data-format="number"]').hover(); await expect(shot.locator('.ui-tooltip')).toBeVisible();
     await shot.waitForTimeout(200);
-    await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'easy-edit.png') });
+    await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'toolbar.png') });
     await shot.mouse.move(450, 500);
     await shot.locator('.ProseMirror li p', { hasText: '案内文' }).click(); await shot.waitForTimeout(60);
     await shot.keyboard.press('End'); await shot.waitForTimeout(60); await shot.keyboard.press('Shift+Home'); await shot.waitForTimeout(60);
     await shot.locator('#simple-toolbar [data-format="link"]').click();
     await shot.getByRole('radio', { name: 'この文書の見出し', exact: true }).click();
     await shot.locator('#link-headings .choice').nth(1).click(); await shot.locator('#link-apply').focus(); await shot.waitForTimeout(200);
-    await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'easy-edit-link.png') });
+    await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'toolbar-link.png') });
   }
   // Narrow windows: with every comparison (text, table, diagram) open and only the changes shown,
   // the page never scrolls sideways.

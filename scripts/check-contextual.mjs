@@ -16,15 +16,16 @@ export async function checkContextual({ page, frame, output }) {
   };
   await expect(frame.locator('#tools-panel')).toBeHidden();
   await expect(frame.locator('#formatting')).toBeHidden();
-  await expect(frame.locator('.view-controls button')).toHaveCount(4);
-  await expect(frame.locator('#simple-toolbar')).toBeHidden();
+  await expect(frame.locator('.view-controls button')).toHaveCount(3);
+  await expect(frame.locator('#simple-toolbar')).toBeVisible();
   await expect(frame.locator('#review-actions')).toBeVisible();
   await frame.locator('body').screenshot({ caret: 'initial', path: join(output, 'contextual-preview.png') });
-  checks.push('Quiet header contains only Easy edit, Preview, MD and More; review navigation is at the bottom');
+  checks.push('Quiet header contains only Preview, MD and More above the editing toolbar; review navigation is at the bottom');
 
   await frame.locator('#more-tools').click();
   await expect(frame.locator('#fold-all')).toBeVisible();
-  await expect(frame.locator('#insert-tools [data-format="image"]')).toBeVisible();
+  await expect(frame.locator('#insert-tools [data-format="mermaid"]')).toBeVisible();
+  await expect(frame.locator('#insert-tools [data-format="image"]')).toBeHidden();
   await frame.locator('body').screenshot({ caret: 'initial', path: join(output, 'contextual-menu.png') });
   await page.keyboard.press('Escape');
   await expect(frame.locator('#tools-panel')).toBeHidden();

@@ -234,7 +234,7 @@ function receiveHostMessage(msg: HostMessage) {
   if (msg.type !== 'update') return;
   const next: State = msg.state;
   const first = !state;
-  if (next.settings) { setMathEnabled(next.settings.math); simple.sync(next.settings.simpleEditing); }
+  if (next.settings) { setMathEnabled(next.settings.math); simple.sync(next.settings.toolbar !== false); }
   const contentChanged = next.revision !== state?.revision;
   state = next; broken = false;
   let loadFailed = false;

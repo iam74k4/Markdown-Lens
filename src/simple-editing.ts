@@ -2,32 +2,31 @@ import type { RichEditor } from './rich-editor';
 import { t } from './i18n';
 
 /**
- * Easy edit: an icon toolbar under the header for people who do not write
- * Markdown. Its buttons carry `data-format`, so the editor runs them exactly
- * like the selection toolbar; this module adds the switch, the block menu,
- * the table size grid and the empty-line hint.
+ * The editing toolbar: one row of icon buttons above Preview, aligned with
+ * the text, so headings, lists and tables need no Markdown. Its buttons carry
+ * `data-format`, so the editor runs them exactly like the selection toolbar;
+ * this module adds the ⋯ toggle, the block menu, the table size grid and the
+ * empty-document hint.
  */
 export function simpleEditing(options: { editor: () => RichEditor | undefined; post: (message: unknown) => void }) {
   const $ = (id: string) => document.getElementById(id)!;
-  const toggle = $('simple-editing') as HTMLButtonElement, toolbar = $('simple-toolbar');
+  const toggle = $('toggle-toolbar') as HTMLButtonElement, toolbar = $('simple-toolbar');
   const blockButton = $('simple-block') as HTMLButtonElement, blockMenu = $('simple-block-menu'), blockLabel = $('simple-block-label');
   const tableButton = $('simple-table') as HTMLButtonElement, picker = $('table-picker'), size = $('table-picker-size');
   const header = document.querySelector<HTMLElement>('.toolbar')!;
   const items = () => [...blockMenu.querySelectorAll<HTMLButtonElement>('[data-block]')];
   const cells = () => [...picker.querySelectorAll<HTMLButtonElement>('[data-rows]')];
-  let enabled = false, hostValue: boolean | undefined, source = false;
-  const caretHint = t('文字を入力 ／ 上のボタンで見出し・リスト・表などを追加'), emptyHint = t('ここに入力して書き始めます');
+  let enabled = true, hostValue: boolean | undefined, source = false;
 
-  function hint() { options.editor()?.setPlaceholder(enabled ? caretHint : undefined, emptyHint); }
+  function hint() { options.editor()?.setPlaceholder(t('ここに入力して書き始めます')); }
   function apply(value: boolean) {
     enabled = value;
     toggle.setAttribute('aria-pressed', String(value));
-    document.body.classList.toggle('simple-editing', value);
-    update(source); hint();
+    update(source);
   }
   toggle.addEventListener('click', () => {
     apply(!enabled);
-    options.post({ type: 'setSimpleEditing', value: enabled });
+    options.post({ type: 'setToolbar', value: enabled });
   });
   // Every button in the bar keeps the text selection in the editor.
   toolbar.addEventListener('mousedown', event => { if ((event.target as Element).closest('button')) event.preventDefault(); });
@@ -138,7 +137,7 @@ export function simpleEditing(options: { editor: () => RichEditor | undefined; p
     blockLabel.textContent = match?.textContent?.trim() || (level ? t('見出し {0}', Number(level)) : t('本文'));
   });
 
-  /* Panels below the header follow its height, which grows when the bar wraps. */
+  /* Panels below the header follow its height, which includes the toolbar. */
   new ResizeObserver(() => document.documentElement.style.setProperty('--header-height', `${Math.round(header.getBoundingClientRect().height)}px`)).observe(header);
 
   function update(sourceOpen: boolean) {

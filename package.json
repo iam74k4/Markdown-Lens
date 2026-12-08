@@ -320,10 +320,10 @@
           "default": true,
           "markdownDescription": "%config.math%"
         },
-        "markdownLens.simpleEditing": {
+        "markdownLens.toolbar": {
           "type": "boolean",
-          "default": false,
-          "markdownDescription": "%config.simpleEditing%"
+          "default": true,
+          "markdownDescription": "%config.toolbar%"
         },
         "markdownLens.storageRetentionDays": {
           "type": "number",

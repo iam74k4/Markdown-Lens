@@ -30,5 +30,5 @@
   "config.validateLinks": "Check relative links, images, heading anchors and wiki links of open previews and report missing targets. External URLs are never requested.",
   "config.math": "Render `$…$` and `$$…$$` math with KaTeX. When off, math is shown as source; it is preserved either way.",
   "config.storageRetentionDays": "Automatically remove stored review data of files deleted more than this many days ago. `0` keeps it.",
-  "config.simpleEditing": "Show the Easy edit toolbar above Preview, with buttons for headings, lists, tables, links and images. You can also switch it from Preview."
+  "config.toolbar": "Show the formatting toolbar above Preview, with buttons for headings, lists, tables, links and images. You can also hide it from **⋯** in Preview."
 }

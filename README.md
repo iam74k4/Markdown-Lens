@@ -12,7 +12,7 @@
 
 上部の **Preview** で見たまま編集し、**MD** で元のソースへ切り替えます。編集・差分確認・戻す・確認済みを、ひとつのPreviewで行えます。変更前は各変更の「変更前・差分を見る」で開きます。
 
-文字を選ぶと書式バー、表を選ぶと行・列の操作が表示されます。検索・目次・画像の挿入・折りたたみ・スナップショットは **⋯** から開けます。書式バーは **Alt+F10** でも開き、**Esc** で閉じられます。
+Previewの上のツールバーで見出し・リスト・表・画像・リンクを追加でき、文字を選ぶと書式バー、表を選ぶと行・列の操作が表示されます。検索・目次・折りたたみ・スナップショットは **⋯** から開けます。書式バーは **Alt+F10** でも開き、**Esc** で閉じられます。
 
 ![選択した文字の近くに太字・斜体・文字色・マーカー・リンクの書式バーを表示](docs/images/contextual-selection.png)
 
@@ -22,21 +22,21 @@
 
 </details>
 
-<a id="easy-edit"></a>
-## Markdownを知らなくても、ボタンで書ける（かんたん編集）
+<a id="toolbar"></a>
+## Markdownを知らなくても、ボタンで書ける
 
-上部の **かんたん編集** をオンにすると、Previewの上にアイコンのツールバーが並びます。ボタンにマウスを重ねると名前とショートカット（例：太字 ⌘B）を表示します。「文字の種類」で **大見出し・中見出し・小見出し・本文** を選び、箇条書き・チェックリスト・表・画像・リンクもボタンで追加できます。`#` や `[文字](URL)` を覚える必要はありません。
+Previewの上に、本文の左端にそろえた1行のツールバーがあります。ボタンにマウスを重ねると名前とショートカット（例：太字 ⌘B）を表示します。「文字の種類」で **大見出し・中見出し・小見出し・本文** を選び、箇条書き・チェックリスト・表・画像・リンクもボタンで追加できます。`#` や `[文字](URL)` を覚える必要はありません。
 
 - **表** — マス目で「4列 × 3行」のように大きさを選んで挿入。1行目は見出しの行になります。
 - **リンク** — 表示する文字と、リンク先（Webページ／この文書の見出し／ほかのファイル）を選ぶだけ。見出しやファイルは一覧から選べます。
 - **画像** — 「ファイルを選ぶ…」・ドロップ・貼り付けで挿入し、画像の説明を添えられます。ワークスペースの外の画像は文書の隣へコピーします。
-- 空の行には次に何をすればよいかを薄く表示します。オン／オフは設定に保存され、すべてのPreviewに反映します。
+- 使わないときは **⋯ → ツールバーを表示** で隠せます。設定に保存され、すべてのPreviewに反映します。
 
-![かんたん編集のツールバー。文字の種類、太字、箇条書き、表、画像、リンクなどのアイコンが並び、番号付きリストのボタンに名前を表示。空の行に入力のヒントを表示](docs/images/easy-edit.png)
+![Previewの上のツールバー。文字の種類、太字、箇条書き、表、画像、リンクなどのアイコンが本文の左端にそろって並び、番号付きリストのボタンに名前を表示](docs/images/toolbar.png)
 
 <details><summary>リンクのダイアログを見る</summary>
 
-![リンクの追加。表示する文字を入力し、リンク先にこの文書の見出しを選択](docs/images/easy-edit-link.png)
+![リンクの追加。表示する文字を入力し、リンク先にこの文書の見出しを選択](docs/images/toolbar-link.png)
 
 </details>
 
@@ -44,7 +44,7 @@
 
 | やりたいこと | Markdown Lensでできること |
 | --- | --- |
-| Markdownを知らずに書きたい | [かんたん編集で、見出し・表・リンク・画像をボタンから追加](#easy-edit) |
+| Markdownを知らずに書きたい | [ツールバーで、見出し・表・リンク・画像をボタンから追加](#toolbar) |
 | AIがどこを直したか知りたい | 本文・表・図の変更を強調。変更前もその場で確認 |
 | 読みながら直したい | WYSIWYGで直接編集し、下書きの差分を更新 |
 | 重要な言葉に色を付けたい | [文字色・マーカーを選び、文書へ保存](#colors) |
@@ -224,7 +224,7 @@ Previewで段落を1文字直しても、その段落の書き方は変わりま
 
 | 設定 | 既定値 | 内容 |
 | --- | --- | --- |
-| `markdownLens.simpleEditing` | `false` | かんたん編集ツールバーを表示（Previewの **かんたん編集** でも切り替え） |
+| `markdownLens.toolbar` | `true` | Previewの上に編集ツールバーを表示（**⋯ → ツールバーを表示** でも切り替え） |
 | `markdownLens.initialBaseline` | `content` | 初めて読み込んだファイルの比較元。`gitHead` で最後のコミット |
 | `markdownLens.newFiles` | `unreviewed` | 監視開始後に作成されたファイルを未確認にする（`reviewed` で確認済み） |
 | `markdownLens.excludeFolders` | `node_modules` など | 監視しないフォルダー名 |
@@ -285,7 +285,7 @@ VS Code / Cursorの拡張ホスト検証は `npm run test:host`。日本語変�
 Markdown Lens shows the changes an AI (or anyone) made to a Markdown file as inline markers on the rendered document. You can edit the document as rendered, and revert or mark each change as reviewed. The UI follows VS Code's display language: Japanese for `ja`, English otherwise.
 
 - **Review** — Open *Markdown Lens: Open Change Preview*. Each change has **Revert** and **Mark as reviewed**; tables can be reviewed per cell. Compare with snapshots or Git revisions, reset the baseline to Git HEAD, and export a Markdown change summary.
-- **Easy edit** — Turn on *Easy edit* in the header for a compact icon toolbar (each button shows its name and shortcut on hover): choose Large / Medium / Small heading or Paragraph, add lists, a table by picking its size, and links and images through dialogs (a web page, a heading in this document or another file; choose, drop or paste an image). No Markdown syntax needed.
+- **Toolbar** — A slim icon toolbar above Preview, lined up with the text (each button shows its name and shortcut on hover): choose Large / Medium / Small heading or Paragraph, add lists, a table by picking its size, and links and images through dialogs (a web page, a heading in this document or another file; choose, drop or paste an image). No Markdown syntax needed; hide it from **⋯ → Show toolbar**.
 - **Edit without reformatting** — Editing a paragraph keeps its line breaks, inline HTML, front matter, GitHub alerts, footnotes, math, wiki links, list markers and table padding exactly as written.
 - **Navigate** — ⌘/Ctrl+click opens links; broken relative links, images and anchors are reported. Unreviewed changes appear in the gutter of text editors and in the status bar.
 - **Private** — Everything runs locally. No account, API key, network request or telemetry.

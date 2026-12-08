@@ -20,14 +20,14 @@ import { t, dateLocale } from './i18n';
 import { shellHtml } from './shell';
 import { markdownHref } from './link-targets';
 
-const ACTIONS = ['view', 'pasteImage', 'reviewCell', 'revertCell', 'ready', 'revert', 'reviewHunk', 'reviewed', 'save', 'edit', 'draft', 'discardDraft', 'exportDraft', 'undoReview', 'snapshot', 'chooseSnapshot', 'openLink', 'hostCommand', 'setSimpleEditing', 'linkTargets', 'pickImage'] as const;
+const ACTIONS = ['view', 'pasteImage', 'reviewCell', 'revertCell', 'ready', 'revert', 'reviewHunk', 'reviewed', 'save', 'edit', 'draft', 'discardDraft', 'exportDraft', 'undoReview', 'snapshot', 'chooseSnapshot', 'openLink', 'hostCommand', 'setToolbar', 'linkTargets', 'pickImage'] as const;
 type Action = { type: typeof ACTIONS[number]; revision?: string; id?: string; text?: string; baseText?: string; save?: boolean; composing?: boolean; view?: ReviewView; row?: number; column?: number; data?: string; href?: string; wiki?: string; command?: string; value?: unknown };
 interface EditResult { id: string; accepted: boolean }
 export interface State {
   view?: ReviewView; uri: string; name: string; html: string; revision: string; count: number;
   hunks: Hunk[]; baselineMarkdown: string; confirmedMarkdown: string;
   updatedAt: string; dirty: boolean; markdown: string; draft?: Draft; undoId?: string; comparison?: string; comparisonLabel?: string; editResult?: EditResult; error?: string; notice?: string;
-  settings: { math: boolean; maxBytes: number; simpleEditing: boolean };
+  settings: { math: boolean; maxBytes: number; toolbar: boolean };
 }
 /** Shared by every review tab. */
 export interface Services {
@@ -166,7 +166,7 @@ export class ReviewPanel implements vscode.Disposable {
       updatedAt: this.baseline.updatedAt, dirty: doc.isDirty, notice: feedback,
       hunks: this.review.hunks, baselineMarkdown: this.snapshotBase?.text ?? this.baseline.text, confirmedMarkdown: this.baseline.text,
       markdown: text, draft: this.draft, editResult, undoId: this.undo?.id, comparison: this.snapshotBase?.createdAt, comparisonLabel: this.snapshotBase?.label,
-      settings: { math: config(this.uri).math, maxBytes: limits.maxBytes, simpleEditing: config(this.uri).simpleEditing },
+      settings: { math: config(this.uri).math, maxBytes: limits.maxBytes, toolbar: config(this.uri).toolbar },
     };
     // A restored webview does not mount until its serializer resolves. Waiting for
     // delivery here would deadlock restoration; the UI's ready handshake resends it.
@@ -230,12 +230,12 @@ export class ReviewPanel implements vscode.Disposable {
       await openLink(this.uri, { href: action.href, wiki: action.wiki }, (uri, fragment) => this.services.openMarkdown(uri, fragment)).catch(error => vscode.window.showErrorMessage(errorText(error)));
       return;
     }
-    if (action.type === 'setSimpleEditing') {
+    if (action.type === 'setToolbar') {
       if (typeof action.value !== 'boolean') return;
       // Write where the setting is already decided, so a workspace value is never shadowed.
-      const settings = vscode.workspace.getConfiguration('markdownLens', this.uri), info = settings.inspect<boolean>('simpleEditing');
+      const settings = vscode.workspace.getConfiguration('markdownLens', this.uri), info = settings.inspect<boolean>('toolbar');
       const target = info?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : info?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-      await settings.update('simpleEditing', action.value, target);
+      await settings.update('toolbar', action.value, target);
       return;
     }
     if (action.type === 'linkTargets') {
