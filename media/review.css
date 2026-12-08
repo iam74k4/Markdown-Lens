@@ -666,3 +666,56 @@ footer .text-button:hover:not(:disabled) { background: var(--hover); }
 .contextual-ui .inline-review .change-actions .ui-icon { width: 15px; height: 15px; }
 .contextual-ui .inline-review .change-actions .confirm-change { background: var(--ins-bg); border-color: transparent; }
 @media (max-width: 600px) { .contextual-ui .toolbar { padding-inline: 8px; } .simple-toolbar { margin-inline: -8px; padding-inline: 4px; } }
+
+/* Aesthetics: calm typography, fewer lines, one quiet accent. Presentation only. */
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+:is(.toolbar, .tools-panel, .formatting, footer, .insert-dialog, .ui-tooltip, #review-actions, .find-panel, .outline-panel) { font-feature-settings: "palt"; }
+button, .choice, .segmented span, .outline-item { transition: background-color .12s ease, color .12s ease, box-shadow .12s ease, opacity .12s ease; }
+.file-icon { color: var(--muted); }
+footer .text-button { color: var(--fg); }
+/* Reading: a comfortable measure, softer body text, quiet headings. */
+.document { max-width: 780px; line-height: 1.85; }
+.document :is(p, li, td, blockquote) { color: color-mix(in srgb, var(--fg) 90%, var(--bg)); }
+.document :is(h1, h2, h3, h4, h5, h6) { color: var(--fg); font-feature-settings: "palt"; letter-spacing: .01em; }
+.document h1 { font-size: 30px; font-weight: 650; line-height: 1.4; letter-spacing: 0; margin-bottom: 26px; }
+.document h2 { font-size: 20px; font-weight: 620; margin: 44px 0 12px; }
+.document h3 { font-size: 16.5px; font-weight: 620; margin: 32px 0 10px; }
+.document p { margin: 14px 0; }
+.document :is(ul, ol) { padding-left: 1.5em; }
+.document li::marker { color: var(--muted); }
+.ProseMirror a, .md-link { text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.ProseMirror a:hover, .md-link:hover { text-decoration-color: currentColor; }
+.document blockquote { border-left: 2px solid var(--pressed); padding: 0 18px; }
+.document hr { border-top-color: var(--hairline); margin: 36px 0; }
+.document code { padding: .15em .38em; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--fg) 8%, transparent); font-size: .86em; }
+.document pre code { background: none; font-size: 12.5px; }
+/* Blocks: one hairline frame and a quiet caption instead of filled bands and double borders. */
+.rich-code, .raw-block-view { border-color: var(--hairline); border-radius: var(--radius-lg); }
+.code-tools, .raw-block-label { background: transparent; border-bottom: 1px solid var(--hairline); }
+.rich-code pre { padding: 12px 0 14px; }
+.document pre { border-color: var(--hairline); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.raw-block-preview th, .raw-block-preview td, .frontmatter th, .frontmatter td { border-width: 0 0 1px; border-color: var(--hairline); padding: 4px 14px 4px 0; }
+.raw-block-preview tr:last-child > *, .frontmatter tr:last-child > * { border-bottom: 0; }
+.ProseMirror .tableWrapper { border-color: var(--hairline); border-radius: var(--radius-lg); }
+.ProseMirror td, .ProseMirror th { border-color: var(--hairline); }
+.ProseMirror th { background: color-mix(in srgb, var(--fg) 4%, var(--bg)); color: var(--muted); font-size: 12px; font-weight: 600; }
+.markdown-alert, .ProseMirror blockquote:has(> p:first-child > [data-alert]) { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
+/* Heading folds hang in the margin and appear on hover, so headings line up with the text. */
+@media (min-width: 651px) {
+  .ProseMirror > :is(h1, h2, h3, h4, h5, h6) { position: relative; }
+  .ProseMirror .section-toggle { position: absolute; right: 100%; top: calc(.5lh - 12px); min-height: 0; height: 24px; margin: 0 6px 0 0; padding: 0 4px; border-radius: var(--radius); opacity: 0; }
+  .ProseMirror :is(h1, h2, h3, h4, h5, h6):hover > .section-toggle, .ProseMirror .section-toggle:focus-visible, .ProseMirror .section-toggle[aria-expanded="false"] { opacity: 1; }
+  .ProseMirror .section-toggle[aria-expanded="false"] { border-color: var(--hairline); background: var(--hover); color: var(--fg); }
+}
+@media (hover: none) { .ProseMirror .section-toggle { opacity: 1; } }
+/* Popovers settle into place instead of jumping. Transform only, so colors never fade. */
+@keyframes settle { from { transform: translateY(-3px) scale(.985); } }
+:is(.simple-menu, .table-picker, .contextual-ui .tools-panel, .outline-panel, .insert-dialog[open]) { animation: settle .14s cubic-bezier(.2, .8, .2, 1); transform-origin: top center; }
+@media (prefers-reduced-motion: reduce) { :is(.simple-menu, .table-picker, .contextual-ui .tools-panel, .outline-panel, .insert-dialog[open]) { animation: none; } }
+.ProseMirror :is(.raw-block-preview, .frontmatter) th { background: transparent; font-size: inherit; font-weight: 500; }
+.ProseMirror tr > :last-child { border-right-width: 0; }
+.ProseMirror tbody > tr:last-child > * { border-bottom-width: 0; }
+.rich-code pre, .raw-block-view pre { border: 0; border-radius: 0; background: transparent; }
+.code-tools input { background: transparent; }
+.code-tools input:is(:hover, :focus) { background: var(--vscode-input-background, var(--bg)); border-color: var(--hairline); }
+.ProseMirror > .raw-frontmatter:first-child { margin: 0 0 30px; }
