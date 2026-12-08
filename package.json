@@ -320,6 +320,11 @@
           "default": true,
           "markdownDescription": "%config.math%"
         },
+        "markdownLens.simpleEditing": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.simpleEditing%"
+        },
         "markdownLens.storageRetentionDays": {
           "type": "number",
           "default": 14,
@@ -333,7 +338,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
-    "test": "tsx --test test/syntax.test.ts test/core.test.ts test/store.test.ts test/rich.test.ts test/features.test.ts test/inline-review.test.ts test/quick-table.test.ts test/section-folding.test.ts test/colors.test.ts test/productivity.test.ts test/host-logic.test.ts",
+    "test": "tsx --test test/syntax.test.ts test/core.test.ts test/store.test.ts test/rich.test.ts test/features.test.ts test/inline-review.test.ts test/quick-table.test.ts test/section-folding.test.ts test/colors.test.ts test/productivity.test.ts test/host-logic.test.ts test/easy-edit.test.ts",
     "test:host": "node scripts/run-host-tests.mjs",
     "test:ui": "node scripts/run-ui-tests.mjs",
     "vscode:prepublish": "npm run check && npm run build && node scripts/notices.mjs",

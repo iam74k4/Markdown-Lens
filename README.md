@@ -22,10 +22,29 @@
 
 </details>
 
+<a id="easy-edit"></a>
+## Markdownを知らなくても、ボタンで書ける（かんたん編集）
+
+上部の **かんたん編集** をオンにすると、Previewの上に名前付きのボタンが並びます。「文字の種類」で **大見出し・中見出し・小見出し・本文** を選び、箇条書き・チェックリスト・表・画像・リンクもボタンで追加できます。`#` や `[文字](URL)` を覚える必要はありません。
+
+- **表** — マス目で「4列 × 3行」のように大きさを選んで挿入。1行目は見出しの行になります。
+- **リンク** — 表示する文字と、リンク先（Webページ／この文書の見出し／ほかのファイル）を選ぶだけ。見出しやファイルは一覧から選べます。
+- **画像** — 「ファイルを選ぶ…」・ドロップ・貼り付けで挿入し、画像の説明を添えられます。ワークスペースの外の画像は文書の隣へコピーします。
+- 空の行には次に何をすればよいかを薄く表示します。オン／オフは設定に保存され、すべてのPreviewに反映します。
+
+![かんたん編集のツールバー。文字の種類、太字、箇条書き、表、画像、リンクなどのボタンが名前付きで並び、空の行に入力のヒントを表示](docs/images/easy-edit.png)
+
+<details><summary>リンクのダイアログを見る</summary>
+
+![リンクの追加。表示する文字を入力し、リンク先にこの文書の見出しを選択](docs/images/easy-edit-link.png)
+
+</details>
+
 ## できること
 
 | やりたいこと | Markdown Lensでできること |
 | --- | --- |
+| Markdownを知らずに書きたい | [かんたん編集で、見出し・表・リンク・画像をボタンから追加](#easy-edit) |
 | AIがどこを直したか知りたい | 本文・表・図の変更を強調。変更前もその場で確認 |
 | 読みながら直したい | WYSIWYGで直接編集し、下書きの差分を更新 |
 | 重要な言葉に色を付けたい | [文字色・マーカーを選び、文書へ保存](#colors) |
@@ -205,12 +224,13 @@ Previewで段落を1文字直しても、その段落の書き方は変わりま
 
 | 設定 | 既定値 | 内容 |
 | --- | --- | --- |
+| `markdownLens.simpleEditing` | `false` | かんたん編集ツールバーを表示（Previewの **かんたん編集** でも切り替え） |
 | `markdownLens.initialBaseline` | `content` | 初めて読み込んだファイルの比較元。`gitHead` で最後のコミット |
 | `markdownLens.newFiles` | `unreviewed` | 監視開始後に作成されたファイルを未確認にする（`reviewed` で確認済み） |
 | `markdownLens.excludeFolders` | `node_modules` など | 監視しないフォルダー名 |
 | `markdownLens.maxFiles` | `1000` | 監視するファイル数の上限 |
 | `markdownLens.maxFileSizeKB` | `512` | 比較・編集できるファイルサイズ（128〜4096） |
-| `markdownLens.imageFolder` | `.markdown-lens-images` | 貼り付けた画像の保存先（Markdownからの相対パス） |
+| `markdownLens.imageFolder` | `.markdown-lens-images` | 貼り付けた画像と、ワークスペース外から選んだ画像の保存先（Markdownからの相対パス） |
 | `markdownLens.pollInterval` | `1500` | 表示中のプレビューがファイルを再確認する間隔（ミリ秒、`0`で無効） |
 | `markdownLens.editorDecorations` / `statusBar` | `true` | テキストエディターの表示・ステータスバーの件数 |
 | `markdownLens.validateLinks` | `true` | リンク切れの確認 |
@@ -265,6 +285,7 @@ VS Code / Cursorの拡張ホスト検証は `npm run test:host`。日本語変�
 Markdown Lens shows the changes an AI (or anyone) made to a Markdown file as inline markers on the rendered document. You can edit the document as rendered, and revert or mark each change as reviewed. The UI follows VS Code's display language: Japanese for `ja`, English otherwise.
 
 - **Review** — Open *Markdown Lens: Open Change Preview*. Each change has **Revert** and **Mark as reviewed**; tables can be reviewed per cell. Compare with snapshots or Git revisions, reset the baseline to Git HEAD, and export a Markdown change summary.
+- **Easy edit** — Turn on *Easy edit* in the header for a labeled toolbar: choose Large / Medium / Small heading or Paragraph, add lists, a table by picking its size, and links and images through dialogs (a web page, a heading in this document or another file; choose, drop or paste an image). No Markdown syntax needed.
 - **Edit without reformatting** — Editing a paragraph keeps its line breaks, inline HTML, front matter, GitHub alerts, footnotes, math, wiki links, list markers and table padding exactly as written.
 - **Navigate** — ⌘/Ctrl+click opens links; broken relative links, images and anchors are reported. Unreviewed changes appear in the gutter of text editors and in the status bar.
 - **Private** — Everything runs locally. No account, API key, network request or telemetry.

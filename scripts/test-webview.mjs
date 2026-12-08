@@ -183,6 +183,219 @@ try {
   console.log('accessibility tree: tables, MathML, review buttons, editor textbox and alerts are exposed with names');
   await audit.close();
 
+  // Easy edit: a header switch shows labeled buttons, a block menu, a table size grid and
+  // link and image dialogs that write the Markdown for people who do not know it.
+  const easy = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  const easyErrors = []; easy.on('pageerror', e => easyErrors.push(e.message)); easy.on('console', m => { if (m.type() === 'error') easyErrors.push(m.text()); });
+  await easy.goto(await page('ja'));
+  await expect.poll(() => posted(easy).then(m => m.some(x => x.type === 'ready'))).toBe(true);
+  const minutes = '# 議事録\n\n## 決まったこと\n\nリリースは12月15日\n\n## 決まったこと\n\n案内文を準備する\n';
+  const off = { math: true, maxBytes: 524288, simpleEditing: false };
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
+  const lastDraft = () => posted(easy).then(m => m.filter(x => x.type === 'draft').at(-1)?.text ?? '');
+  // The editor reads caret moves from the browser asynchronously; pause like a person would before Enter.
+  const key = async name => { await easy.keyboard.press(name); await easy.waitForTimeout(60); };
+  await expect(easy.locator('#simple-toolbar')).toBeHidden();
+  await expect(easy.locator('#simple-editing')).toHaveAccessibleName('かんたん編集');
+  await easy.locator('#simple-editing').click();
+  await expect(easy.locator('#simple-editing')).toHaveAttribute('aria-pressed', 'true');
+  await expect(easy.locator('#simple-toolbar')).toBeVisible();
+  expect((await posted(easy)).filter(m => m.type === 'setSimpleEditing')).toEqual([{ type: 'setSimpleEditing', value: true }]);
+  // A host update that still carries the old setting does not undo the click; a real change does.
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
+  await expect(easy.locator('#simple-toolbar')).toBeVisible();
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: off }) });
+  await expect(easy.locator('#simple-toolbar')).toBeHidden();
+  await send(easy, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
+  await expect(easy.locator('#simple-toolbar')).toBeVisible();
+  for (const label of ['太字', '箇条書き', '番号付き', 'チェック', '表', '画像', 'リンク', '引用', '区切り線', '元に戻す']) await expect(easy.locator('#simple-toolbar').getByText(label, { exact: true })).toBeVisible();
+  // One Tab stop; arrow keys move along the bar.
+  await easy.locator('#more-tools').focus(); await easy.keyboard.press('Tab');
+  await expect(easy.locator('#simple-block')).toBeFocused();
+  await easy.keyboard.press('ArrowRight'); await expect(easy.locator('#simple-toolbar [data-format="bold"]')).toBeFocused();
+  await easy.keyboard.press('End'); await expect(easy.locator('#simple-toolbar [data-format="redo"]')).toBeFocused();
+  // Block menu: 本文 → 大見出し, by keyboard.
+  await easy.locator('.ProseMirror p', { hasText: 'リリースは' }).click(); await easy.waitForTimeout(60);
+  await expect(easy.locator('#simple-block-label')).toHaveText('本文');
+  await easy.locator('#simple-block').click();
+  await expect(easy.locator('#simple-block-menu')).toBeVisible();
+  await expect(easy.locator('#simple-block-menu [data-block="paragraph"]')).toBeFocused();
+  await expect(easy.locator('#simple-block-menu [data-block="paragraph"]')).toHaveAttribute('aria-checked', 'true');
+  await easy.keyboard.press('Escape');
+  await expect(easy.locator('#simple-block-menu')).toBeHidden(); await expect(easy.locator('#simple-block')).toBeFocused();
+  await easy.keyboard.press('ArrowDown'); await easy.keyboard.press('Home');
+  await expect(easy.locator('#simple-block-menu [data-block="h1"]')).toBeFocused();
+  await easy.keyboard.press('Enter');
+  await expect(easy.locator('#simple-block-menu')).toBeHidden();
+  await expect.poll(lastDraft).toContain('\n# リリースは12月15日\n');
+  await expect(easy.locator('#simple-block-label')).toHaveText('大見出し');
+  await easy.locator('#simple-block').click(); await easy.locator('#simple-block-menu [data-block="paragraph"]').click();
+  await expect.poll(lastDraft).toContain('\nリリースは12月15日\n');
+  // Table size grid: 3 × 3 to start, arrows resize, Enter inserts and puts the cursor in the header row.
+  await easy.locator('.ProseMirror p', { hasText: '案内文' }).click(); await easy.waitForTimeout(60); await key('End');
+  await easy.locator('#simple-table').click();
+  await expect(easy.locator('#table-picker')).toBeVisible();
+  await expect(easy.locator('#table-picker-size')).toHaveText('3列 × 3行');
+  await easy.keyboard.press('ArrowRight'); await easy.keyboard.press('ArrowDown');
+  await expect(easy.locator('#table-picker-size')).toHaveText('4列 × 4行');
+  await expect(easy.locator('#table-picker [data-rows="4"][data-columns="4"]')).toBeFocused();
+  await expect(easy.locator('#table-picker .selected')).toHaveCount(16);
+  await easy.keyboard.press('Enter');
+  await expect(easy.locator('#table-picker')).toBeHidden();
+  await easy.keyboard.type('項目');
+  await expect.poll(lastDraft).toMatch(/\| 項目 +\|( +\|){3}\n\| -+ \|/);
+  expect((await lastDraft()).match(/^\|.*\|$/gm)).toHaveLength(5);
+  await easy.keyboard.press('Escape');
+  // Link to a heading: duplicate titles get -1 like GitHub; the selected words become the link text.
+  const target = easy.locator('.ProseMirror p', { hasText: '案内文を準備する' });
+  await target.click(); await easy.waitForTimeout(60); await key('End'); await key('Shift+Home');
+  await easy.locator('#simple-toolbar [data-format="link"]').click();
+  await expect(easy.locator('#link-dialog')).toBeVisible();
+  await expect(easy.locator('#link-text')).toHaveValue('案内文を準備する');
+  await easy.getByRole('radio', { name: 'この文書の見出し', exact: true }).click();
+  await expect(easy.locator('#link-headings .choice')).toHaveText(['議事録', '決まったこと', '決まったこと']);
+  await easy.locator('#link-headings .choice').nth(2).click();
+  await expect(easy.locator('#link-preview')).toHaveText('リンク先: #決まったこと-1');
+  await easy.locator('#link-apply').click();
+  await expect(easy.locator('#link-dialog')).toBeHidden();
+  await expect.poll(lastDraft).toContain('[案内文を準備する](#決まったこと-1)');
+  // The cursor in a link reopens it for editing, and it can be removed.
+  await easy.locator('.ProseMirror a', { hasText: '案内文' }).click();
+  await easy.locator('#simple-toolbar [data-format="link"]').click();
+  await expect(easy.locator('#link-title')).toHaveText('リンクを編集');
+  await expect(easy.locator('#link-headings input:checked')).toHaveValue('#決まったこと-1');
+  await easy.locator('#link-remove').click();
+  await expect.poll(lastDraft).toContain('\n案内文を準備する\n');
+  // Link to another file: the host lists files; typing narrows the list.
+  await target.click(); await easy.waitForTimeout(60); await key('End'); await key('Enter');
+  await easy.locator('#simple-toolbar [data-format="link"]').click();
+  await easy.locator('#link-text').fill('設計書');
+  await easy.getByRole('radio', { name: 'ほかのファイル', exact: true }).click();
+  const linkRequest = await expect.poll(() => posted(easy).then(m => m.find(x => x.type === 'linkTargets')?.id)).toBeTruthy().then(() => posted(easy)).then(m => m.find(x => x.type === 'linkTargets').id);
+  await send(easy, { type: 'linkTargets', id: linkRequest, truncated: false, files: [{ label: 'docs/guide.md', href: './docs/guide.md' }, { label: '設計 書.md', href: './%E8%A8%AD%E8%A8%88%20%E6%9B%B8.md'.replace(/%E8%A8%AD%E8%A8%88/, '設計').replace('%E6%9B%B8', '書') }] });
+  await expect(easy.locator('#link-files .choice')).toHaveCount(2);
+  await easy.locator('#link-file-filter').fill('設計');
+  await expect(easy.locator('#link-files .choice')).toHaveCount(1);
+  await expect(easy.locator('#link-files-status')).toHaveText('2件中 1件を表示');
+  await easy.locator('#link-files .choice').click();
+  await easy.locator('#link-file-filter').press('Enter');
+  await expect.poll(lastDraft).toContain('[設計書](./設計%20書.md)');
+  // A web address: www. gains https://, unsafe schemes are refused, and IME Enter never submits.
+  await key('End'); await key('Enter');
+  await easy.locator('#simple-toolbar [data-format="link"]').click();
+  // With nothing selected the words to show come first.
+  await expect(easy.locator('#link-text')).toBeFocused();
+  await easy.locator('#link-url').fill('javascript:alert(1)'); await easy.locator('#link-url').press('Enter');
+  await expect(easy.locator('#link-error')).toHaveText('このアドレスはリンクにできません。https:// から始まるURLを入力してください。');
+  await expect(easy.locator('#link-dialog')).toBeVisible();
+  await easy.locator('#link-url').fill('www.example.com');
+  await expect(easy.locator('#link-preview')).toHaveText('リンク先: https://www.example.com');
+  const easyCdp = await easy.context().newCDPSession(easy);
+  await easy.locator('#link-text').focus();
+  await easyCdp.send('Input.imeSetComposition', { text: 'さんこう', selectionStart: 4, selectionEnd: 4 });
+  await easy.locator('#link-form').evaluate(form => form.requestSubmit());
+  await expect(easy.locator('#link-dialog')).toBeVisible();
+  await easyCdp.send('Input.insertText', { text: '参考' });
+  await expect(easy.locator('#link-text')).toHaveValue('参考');
+  await easy.waitForTimeout(50);
+  await easy.locator('#link-text').press('Enter');
+  await expect.poll(lastDraft).toContain('[参考](https://www.example.com)');
+  // Image: the host's file picker fills the path; the description becomes the alt text.
+  await key('End'); await key('Enter');
+  await easy.locator('#simple-toolbar [data-format="image"]').click();
+  await expect(easy.locator('#image-dialog')).toBeVisible();
+  await expect(easy.locator('#image-choose')).toBeFocused();
+  await easy.locator('#image-apply').click();
+  await expect(easy.locator('#image-status')).toHaveText('画像を選ぶか、パスまたはURLを入力してください。');
+  await easy.locator('#image-choose').click();
+  await expect(easy.locator('#image-choose')).toBeDisabled();
+  const pick = (await posted(easy)).filter(m => m.type === 'pickImage').at(-1).id;
+  await send(easy, { type: 'imagePicked', id: pick, src: './images/構成図.png', name: '構成図.png' });
+  await expect(easy.locator('#image-src')).toHaveValue('./images/構成図.png');
+  await expect(easy.locator('#image-alt')).toBeFocused();
+  await easy.locator('#image-alt').fill('システム構成図'); await easy.locator('#image-alt').press('Enter');
+  await expect.poll(lastDraft).toContain('![システム構成図](./images/構成図.png)');
+  // A pasted image is saved by the host first, then only fills in the path.
+  await easy.locator('#simple-toolbar [data-format="image"]').click();
+  await easy.locator('#image-dialog').evaluate(dialog => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+    const data = new DataTransfer(); data.items.add(new File([png], 'clip.png', { type: 'image/png' }));
+    dialog.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(() => posted(easy).then(m => m.filter(x => x.type === 'pasteImage').length)).toBe(1);
+  await expect(easy.locator('#image-status')).toHaveText('画像を保存しています…');
+  const upload = (await posted(easy)).find(m => m.type === 'pasteImage');
+  expect(upload.data).toMatch(/^iVBOR/);
+  await send(easy, { type: 'imageSaved', id: upload.id, src: './.markdown-lens-images/clip.png' });
+  await expect(easy.locator('#image-src')).toHaveValue('./.markdown-lens-images/clip.png');
+  await easy.locator('#image-cancel').click();
+  await expect(easy.locator('#image-dialog')).toBeHidden();
+  expect(await lastDraft()).not.toContain('clip.png');
+  // The hint on the empty line being typed on; hidden while an IME composes.
+  await easy.waitForTimeout(60); await key('End'); await key('Enter');
+  await expect(easy.locator('.ProseMirror p.empty-line')).toHaveCount(1);
+  const hintText = () => easy.locator('.ProseMirror p.empty-line').evaluate(el => getComputedStyle(el, '::before').content);
+  await expect.poll(hintText).toBe('"文字を入力 ／ 上のボタンで見出し・リスト・表などを追加"');
+  await easyCdp.send('Input.imeSetComposition', { text: 'あ', selectionStart: 1, selectionEnd: 1 });
+  await expect.poll(() => easy.locator('.ProseMirror').evaluate(el => el.classList.contains('composing'))).toBe(true);
+  expect(await easy.locator('.ProseMirror p:has(+ *), .ProseMirror p').evaluateAll(ps => ps.map(p => getComputedStyle(p, '::before').content).filter(c => c.includes('文字を入力')))).toEqual([]);
+  await easyCdp.send('Input.insertText', { text: '' });
+  // The MD view hides the bar; an empty document always shows where to start.
+  await easy.locator('#toggle-source').click();
+  await expect(easy.locator('#simple-toolbar')).toBeHidden();
+  await easy.locator('#mode-edit').click();
+  await expect(easy.locator('#simple-toolbar')).toBeVisible();
+  expect(easyErrors).toEqual([]);
+  const blank = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  await blank.goto(await page('ja'));
+  await expect.poll(() => posted(blank).then(m => m.some(x => x.type === 'ready'))).toBe(true);
+  await send(blank, { type: 'update', state: state('', '') });
+  await expect(blank.locator('.ProseMirror p.empty-document')).toHaveAttribute('data-placeholder', 'ここに入力して書き始めます');
+  expect(await blank.locator('.ProseMirror p.empty-document').evaluate(el => getComputedStyle(el, '::before').content)).toBe('"ここに入力して書き始めます"');
+  await blank.close();
+  // Accessibility of the bar, its menus and both dialogs.
+  const easyAudit = await browser.newContext({ bypassCSP: true, viewport: { width: 1100, height: 900 } });
+  const ea = await easyAudit.newPage();
+  await ea.goto(await page('ja'));
+  await expect.poll(() => posted(ea).then(m => m.some(x => x.type === 'ready'))).toBe(true);
+  await send(ea, { type: 'update', state: state(minutes, minutes, { settings: { ...off, simpleEditing: true } }) });
+  await expect(ea.locator('#simple-toolbar')).toBeVisible();
+  await ea.addScriptTag({ path: resolve('node_modules/axe-core/axe.min.js') });
+  const easyScan = async label => {
+    const { violations, passed } = await ea.evaluate(async () => {
+      const run = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] });
+      return { passed: run.passes.length, violations: run.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target.join(' ')).slice(0, 5) })) };
+    });
+    expect(violations, label).toEqual([]);
+    console.log(`axe: ${label} — ${passed} rules passed, no serious or critical violations`);
+  };
+  await easyScan('Easy edit toolbar');
+  await ea.locator('.ProseMirror p', { hasText: 'リリースは' }).click();
+  await ea.locator('#simple-block').click(); await easyScan('text style menu'); await ea.keyboard.press('Escape');
+  await ea.locator('#simple-table').click(); await easyScan('table size grid'); await ea.keyboard.press('Escape');
+  await ea.locator('#simple-toolbar [data-format="link"]').click(); await ea.getByRole('radio', { name: 'この文書の見出し', exact: true }).click();
+  await easyScan('link dialog with headings'); await ea.keyboard.press('Escape');
+  await ea.locator('#simple-toolbar [data-format="image"]').click(); await easyScan('image dialog'); await ea.keyboard.press('Escape');
+  const easyTree = await ea.locator('#simple-toolbar').ariaSnapshot();
+  for (const expected of [/toolbar "かんたん編集ツールバー"/, /button "文字の種類 本文"/, /button "太字"/, /group "挿入"/, /button "表"/]) expect(easyTree, 'Easy edit accessibility tree').toMatch(expected);
+  await expect(ea.locator('#simple-toolbar [data-format="bold"]')).toHaveAttribute('aria-pressed', 'false');
+  await easyAudit.close();
+  // Narrow windows: the bar wraps instead of scrolling sideways, and panels move below it.
+  for (const width of [360, 320]) {
+    await easy.setViewportSize({ width, height: 700 });
+    await easy.waitForTimeout(300);
+    await expect.poll(() => easy.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), { message: `no horizontal scroll with Easy edit at ${width}px` }).toBe(false);
+    const header = await easy.locator('header.toolbar').evaluate(el => Math.round(el.getBoundingClientRect().height));
+    expect(await easy.evaluate(() => document.documentElement.style.getPropertyValue('--header-height'))).toBe(`${header}px`);
+  }
+  await easy.locator('#simple-toolbar [data-format="link"]').click();
+  await expect.poll(() => easy.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false);
+  const dialogBox = await easy.locator('#link-dialog').boundingBox();
+  expect(dialogBox.x).toBeGreaterThanOrEqual(0); expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(321);
+  await easy.keyboard.press('Escape');
+  await easy.close();
+
   // English UI.
   const en = await browser.newPage({ viewport: { width: 900, height: 700 } });
   const enErrors = []; en.on('pageerror', e => enErrors.push(e.message));
@@ -193,6 +406,13 @@ try {
   await expect(en.locator('.ProseMirror [data-alert="warning"]')).toHaveText('Warning');
   await expect(en.locator('#reviewed span')).toHaveText('Review all');
   await expect(en.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(en.locator('#simple-editing')).toHaveAccessibleName('Easy edit');
+  await en.locator('#simple-editing').click();
+  await expect(en.locator('#simple-block-label')).toHaveText('Paragraph');
+  await en.locator('#simple-block').click();
+  await expect(en.locator('#simple-block-menu [role="menuitemradio"]')).toHaveText(['Large heading', 'Medium heading', 'Small heading', 'Paragraph', 'Code block']);
+  await en.keyboard.press('Escape');
+  await expect(en.locator('#simple-toolbar')).toContainText('Numbered');
   expect(enErrors).toEqual([]);
   if (process.env.MARKDOWN_REVIEW_SCREENSHOTS) {
     const shot = await browser.newPage({ viewport: { width: 900, height: 820 }, deviceScaleFactor: 2 });
@@ -202,6 +422,21 @@ try {
     await expect(shot.locator('.ProseMirror .katex')).toHaveCount(2);
     await shot.waitForTimeout(500);
     await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'syntax-preview.png') });
+    // Easy edit: the labeled bar with the hint on a new line, and the link dialog.
+    const notes = '# 議事録\n\n日時：12月8日 10:00〜11:00\n\n## 決まったこと\n\n- リリースは12月15日\n- 案内文を準備する\n\n## 宿題\n\n';
+    await shot.setViewportSize({ width: 900, height: 560 });
+    await send(shot, { type: 'update', state: state(notes, notes, { name: '議事録.md', settings: { math: true, maxBytes: 524288, simpleEditing: true } }) });
+    await expect(shot.locator('#simple-toolbar')).toBeVisible();
+    await shot.locator('.ProseMirror h2', { hasText: '宿題' }).click(); await shot.waitForTimeout(60);
+    await shot.keyboard.press('End'); await shot.waitForTimeout(60); await shot.keyboard.press('Enter'); await shot.waitForTimeout(60);
+    await shot.waitForTimeout(200);
+    await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'easy-edit.png') });
+    await shot.locator('.ProseMirror li p', { hasText: '案内文' }).click(); await shot.waitForTimeout(60);
+    await shot.keyboard.press('End'); await shot.waitForTimeout(60); await shot.keyboard.press('Shift+Home'); await shot.waitForTimeout(60);
+    await shot.locator('#simple-toolbar [data-format="link"]').click();
+    await shot.getByRole('radio', { name: 'この文書の見出し', exact: true }).click();
+    await shot.locator('#link-headings .choice').nth(1).click(); await shot.locator('#link-apply').focus(); await shot.waitForTimeout(200);
+    await shot.screenshot({ path: join(process.env.MARKDOWN_REVIEW_SCREENSHOTS, 'easy-edit-link.png') });
   }
   // Narrow windows: with every comparison (text, table, diagram) open and only the changes shown,
   // the page never scrolls sideways.
