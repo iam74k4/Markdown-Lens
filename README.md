@@ -74,7 +74,7 @@ Previewの上に、本文の左端にそろえた1行のツールバーがあり
 
 **Cursor / VSIXでのインストール:** コマンドパレットで **Extensions: Install from VSIX...** を実行し、`markdown-lens-0.15.0.vsix` を選びます。更新後、古い画面が残る場合はウィンドウを再読み込みしてください。
 
-Cursor向けOpen VSXは公開準備中のため、CursorではVSIXからインストールしてください。0.15.0のVSIXが手元にない場合は、以下の手順でこのリポジトリから作成できます。
+Open VSXには公開していないため、CursorではVSIXからインストールしてください。0.15.0のVSIXが手元にない場合は、以下の手順でこのリポジトリから作成できます。
 
 <details>
 <summary>VSIXの作り方（Node.js 22.12以降）</summary>
