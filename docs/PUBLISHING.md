@@ -8,13 +8,15 @@
 | 発行者ID | iam74k4 |
 | パッケージ名 | markdown-lens-review |
 | 拡張ID | iam74k4.markdown-lens-review |
-| リリース対象 | 0.14.1 |
+| リリース対象 | 0.15.0 |
 | ライセンス | MIT |
 | アイコン | media/icon.png（256 × 256、原稿はicon.svg） |
 | リポジトリ | https://github.com/iam74k4/Markdown-Lens |
 | 問い合わせ | https://github.com/iam74k4/Markdown-Lens/issues |
 
 掲載本文はREADME.md、更新履歴はCHANGELOG.mdを使用します。表示名は「Markdown Lens — WYSIWYG & Review」、パッケージ名は `markdown-lens-review` です。旧候補 `markdown-review` はMarketplaceで名前の重複により拒否されたため使用しません。MarketplaceとOpen VSXで同じIDを使用します。
+
+0.15.0は、Previewの上の編集ツールバー（見出し・リスト・表・リンク・画像をボタンで追加し、⋯ から隠せる）、リンク・画像のダイアログ、表の大きさを選ぶマス目、落ち着いた見た目への刷新です。設定 `markdownLens.toolbar`（既定はオン）を追加しました。
 
 0.14.1は、表（列幅と長いセルの折りたたみ）・書式タグ・アラート・コードブロックなどの見やすさの改善と、コードブロックのコードが表示されない問題の修正です。
 
@@ -26,7 +28,7 @@
 npm ci
 npm run check
 npm test
-npm run package -- --out markdown-lens-0.14.1.vsix
+npm run package -- --out markdown-lens-0.15.0.vsix
 ```
 
 VSIXにはビルド済みコード、PNGアイコン、README、画面例、MITライセンス、依存ライブラリのライセンス表記を含めます。テスト用文書・検証ログ・node_modulesは含めません。パッケージ内容は `npx vsce ls --no-dependencies` で確認できます。
@@ -36,7 +38,7 @@ VSIXにはビルド済みコード、PNGアイコン、README、画面例、MIT�
 1. [パブリッシャー管理](https://marketplace.visualstudio.com/manage)へMicrosoftアカウントでログイン。
 2. 発行者名・IDを `iam74k4` として登録。作成ボタンは出版契約への同意を兼ねるため、アカウント所有者が契約を確認してから実行します。
 3. 発行者の管理画面から「New extension」→「Visual Studio Code」を選択。
-4. `markdown-lens-0.14.1.vsix` をアップロードし、名称、発行者、アイコン、README、ライセンスを確認して公開。
+4. `markdown-lens-0.15.0.vsix` をアップロードし、名称、発行者、アイコン、README、ライセンスを確認して公開。
 5. 処理完了後に掲載ページを確認し、VS Codeで `@id:iam74k4.markdown-lens-review` を検索してインストール。
 
 手動アップロードの場合、チャットにPATを渡す必要はありません。管理画面上の検証エラーがあれば修正したVSIXを作り直します。
@@ -45,12 +47,12 @@ VSIXにはビルド済みコード、PNGアイコン、README、画面例、MIT�
 
 1. [Open VSXの公開手順](https://github.com/eclipse-openvsx/openvsx/wiki/Publishing-Extensions)に従い、Eclipseアカウント・GitHub連携・Publisher Agreementへの同意を済ませます。
 2. `iam74k4` の名前空間を作成し、必要に応じて所有者の確認手続きを行います。Marketplace側の登録とは別です。
-3. Open VSXの認証を設定し、同じVSIXを `npx ovsx publish markdown-lens-0.14.1.vsix` で公開します。PAT方式なら端末／CIの `OVSX_PAT` を使い、トークンをソースやチャットに記載しません。
+3. Open VSXの認証を設定し、同じVSIXを `npx ovsx publish markdown-lens-0.15.0.vsix` で公開します。PAT方式なら端末／CIの `OVSX_PAT` を使い、トークンをソースやチャットに記載しません。
 4. Open VSXの掲載を確認した後、Cursorで同じ拡張IDを検索し、インストール・起動を確認します。Cursor側の検査・反映状況により、Open VSXへの公開と検索可能になる時点は一致しない場合があります。
 
 ## 公開後の確認
 
-- 両エディターで発行者が `iam74k4`、表示名が「Markdown Lens — WYSIWYG & Review」、バージョンが0.14.1であること。
+- 両エディターで発行者が `iam74k4`、表示名が「Markdown Lens — WYSIWYG & Review」、バージョンが0.15.0であること。
 - Markdown LensのコマンドでPreviewを開き、Markdownソースの表示・編集・保存ができること。
 - 変更マーカー、確認／復元、表・画像・Mermaidが動作すること。
 - アイコン、READMEの画像・リンク、ライセンス・問い合わせ先がストア上でも表示されること。
