@@ -63,7 +63,8 @@ export async function externalRefreshChecks(api: { open(uri: vscode.Uri): Promis
     assert.equal(panel.inspect()!.editResult?.accepted, true);
     assert.equal(await readFile(uri.fsPath, 'utf8'), newer + 'saved edit\n');
     assert.equal(vscode.window.visibleTextEditors.some(e => e.document.uri.toString() === uri.toString()), false);
-    assert.equal(vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString()), false, 'temporary synchronization tab is closed');
+    // In a slow remote window the tab can reach the extension host after the save and is closed then.
+    await until(() => !vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString()), 'temporary synchronization tab is closed');
 
     // A native unsaved buffer must win over a competing filesystem write.
     const doc = await vscode.workspace.openTextDocument(uri);

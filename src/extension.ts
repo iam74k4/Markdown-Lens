@@ -521,7 +521,23 @@ export class ReviewPanel implements vscode.Disposable {
       for (const deadline = Date.now() + 1000; opened && !hadTab && !temporary.length && Date.now() < deadline; temporary = find())
         await new Promise(resolve => setTimeout(resolve, 25));
       if (temporary.length) await vscode.window.tabGroups.close(temporary, true);
+      else if (opened && !hadTab && !this.disposed) this.closeLateTab(tab => !existing.has(tab) && isThisFile(tab));
     }
+  }
+  private lateTab?: vscode.Disposable;
+  /** On a slow remote window the tab can arrive seconds later; close it then, once it is clean, without delaying the save. */
+  private closeLateTab(ours: (tab: vscode.Tab) => boolean): void {
+    this.lateTab?.dispose();
+    const stop = () => { clearTimeout(timer); listener.dispose(); if (this.lateTab === handle) this.lateTab = undefined; };
+    const handle = new vscode.Disposable(stop);
+    const listener = vscode.window.tabGroups.onDidChangeTabs(({ opened, changed }) => {
+      const late = [...opened, ...changed].filter(tab => ours(tab) && !tab.isDirty);
+      if (!late.length) return;
+      stop();
+      void Promise.resolve(vscode.window.tabGroups.close(late, true)).catch(() => undefined);
+    });
+    const timer = setTimeout(stop, 10000);
+    this.lateTab = handle;
   }
   private async applyText(doc: vscode.TextDocument, text: string, eol?: 'LF' | 'CRLF'): Promise<boolean> {
     // Coordinates belong to the actual VS Code buffer, which may still contain
@@ -544,6 +560,7 @@ export class ReviewPanel implements vscode.Disposable {
     clearTimeout(this.previewTimer);
     clearTimeout(this.linkTimer);
     clearInterval(this.pollTimer);
+    this.lateTab?.dispose();
     this.services.diagnostics.delete(this.uri);
     this.disposables.splice(0).forEach(d => d.dispose());
     this.onClose();
