@@ -104,6 +104,8 @@ export function contextualUI(getEditor: () => RichEditor | undefined) {
   });
   document.addEventListener('keydown', event => {
     if (event.isComposing || getEditor()?.composing) return;
+    // Escape in the link or image dialog closes the dialog, even with the formatting bar pinned behind it.
+    if ((event.target as Element | null)?.closest?.('dialog[open]')) return;
     if (event.altKey && event.key === 'F10' && !source) { event.preventDefault(); showFormatting(); }
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     if (!menu.hidden) { event.preventDefault(); closeMenu(true); }

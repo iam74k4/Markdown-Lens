@@ -235,12 +235,14 @@ export class ReviewPanel implements vscode.Disposable {
       // Write where the setting is already decided, so a workspace value is never shadowed.
       const settings = vscode.workspace.getConfiguration('markdownLens', this.uri), info = settings.inspect<boolean>('toolbar');
       const target = info?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : info?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-      await settings.update('toolbar', action.value, target);
+      // An unwritable settings file must not break the panel; the choice still holds here until reload.
+      await settings.update('toolbar', action.value, target).then(undefined, error => vscode.window.showWarningMessage(t('ツールバーの表示を設定に保存できませんでした。{0}', errorText(error))));
       return;
     }
     if (action.type === 'linkTargets') {
       if (typeof action.id !== 'string') return;
-      void this.panel.webview.postMessage({ type: 'linkTargets', id: action.id, ...await this.linkTargets() });
+      const targets = await this.linkTargets().catch(error => ({ files: [], truncated: false, error: errorText(error) }));
+      void this.panel.webview.postMessage({ type: 'linkTargets', id: action.id, ...targets });
       return;
     }
     if (action.type === 'pickImage') {

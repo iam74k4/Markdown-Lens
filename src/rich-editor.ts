@@ -24,7 +24,7 @@ import { anchorSlugs } from './link-targets';
 import { searchPlugin, searchKey, findText, Match } from './search';
 import { closeHistory } from 'prosemirror-history';
 import { limits, byteLength } from './limits';
-import type { Node as PMNode, MarkType } from 'prosemirror-model';
+import type { Node as PMNode, Mark, MarkType } from 'prosemirror-model';
 
 /** `**bold**`, `*em*`, `` `code` `` and `~~strike~~` typed in Preview become formatting. */
 function markRule(pattern: RegExp, type: MarkType): InputRule {
@@ -396,7 +396,7 @@ export class RichEditor {
       undo, redo,
     };
     if (name === 'table') {
-      this.view.dispatch(this.view.state.tr.replaceSelectionWith(makeTable()).scrollIntoView());
+      this.insertTable(3, 2);
     } else if (name === 'task') {
       let found = false;
       const markTask = () => {
@@ -434,7 +434,8 @@ export class RichEditor {
   /** Link the selection (or the link at the cursor). With `text`, the linked words become that text. An empty `url` removes the link. */
   link(url: string, text?: string): boolean {
     if (!this.enabled || this.composing) return false;
-    if (url && !/^(https?:\/\/|mailto:|#|\/|\.\.?\/)/i.test(url)) return false;
+    // Relative paths (docs/a.md) and anchors are fine; of the schemes, only web and mail links.
+    if (url && (/[\s\0]/.test(url) || (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^(https?:\/\/|mailto:)/i.test(url)))) return false;
     const { from, to, empty } = this.linkRange(), { state } = this.view;
     const transaction = state.tr;
     if (!url) transaction.removeMark(from, to, schema.marks.link);
@@ -472,15 +473,22 @@ export class RichEditor {
     if (placeholderKey.getState(this.view.state)?.empty === empty) return;
     this.view.dispatch(this.view.state.tr.setMeta(placeholderKey, { empty }).setMeta('addToHistory', false));
   }
-  /** Insert an empty table with a header row and put the cursor in its first cell. */
+  /** Insert an empty table with a header row and put the cursor in its first cell. Inside a table, the new one goes after it. */
   insertTable(rows: number, columns: number): boolean {
     if (!this.enabled || this.composing || rows < 1 || columns < 1 || rows > 50 || columns > 20) return false;
-    const start = this.view.state.selection.from, tr = this.view.state.tr.replaceSelectionWith(makeTable(rows, columns));
-    let found = -1;
-    tr.doc.nodesBetween(Math.min(tr.mapping.map(start, -1), tr.doc.content.size), tr.doc.content.size, (node, pos) => {
-      if (found < 0 && node.type === schema.nodes.table) found = pos;
-      return found < 0;
-    });
+    const { state } = this.view, $from = state.selection.$from, table = makeTable(rows, columns);
+    let outer = 0;
+    for (let depth = $from.depth; depth > 0 && !outer; depth--) if ($from.node(depth).type === schema.nodes.table) outer = depth;
+    let found = -1, tr = state.tr;
+    if (outer) { found = $from.after(outer); tr = tr.insert(found, table); }
+    else {
+      const start = tr.replaceSelectionWith(table).mapping.map(state.selection.from, -1);
+      // Containers around the cursor (a quote or a list) start before it; the new table does not.
+      tr.doc.nodesBetween(Math.min(start, tr.doc.content.size), tr.doc.content.size, (node, pos) => {
+        if (found < 0 && node.type === schema.nodes.table && pos >= start) found = pos;
+        return found < 0;
+      });
+    }
     if (found >= 0) tr.setSelection(TextSelection.near(tr.doc.resolve(found + 1)));
     this.view.dispatch(tr.scrollIntoView()); this.view.focus(); return true;
   }
@@ -491,8 +499,17 @@ export class RichEditor {
   }
   /** What the link dialog starts from: the selected text, or the link under the cursor. */
   linkContext(): LinkContext {
-    const range = this.linkRange(), { $from, $to } = this.view.state.selection;
-    return { text: this.view.state.doc.textBetween(range.from, range.to, ' '), href: range.href, textEditable: $from.sameParent($to) && $from.parent.inlineContent && !$from.parent.type.spec.code };
+    const range = this.linkRange(), { $from, $to } = this.view.state.selection, doc = this.view.state.doc;
+    // New words replace the range with text in one style, so offer that only when no styles, images or breaks would be lost.
+    let plain = true, style: readonly Mark[] | undefined;
+    doc.nodesBetween(range.from, range.to, node => {
+      if (!node.isInline) return true;
+      const marks = node.marks.filter(mark => mark.type !== schema.marks.link);
+      if (!node.isText || (style && !(style.length === marks.length && style.every((mark, i) => mark.eq(marks[i]))))) plain = false;
+      style ??= marks;
+      return false;
+    });
+    return { text: doc.textBetween(range.from, range.to, ' '), href: range.href, textEditable: plain && $from.sameParent($to) && $from.parent.inlineContent && !$from.parent.type.spec.code };
   }
   /** The selection, widened to the whole link when the cursor sits inside one. */
   private linkRange(): { from: number; to: number; empty: boolean; href?: string } {

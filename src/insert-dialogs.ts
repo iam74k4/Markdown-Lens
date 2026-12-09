@@ -6,7 +6,7 @@ import { t } from './i18n';
 
 type FileTarget = { label: string; href: string };
 export type DialogMessage =
-  | { type: 'linkTargets'; id: string; files: FileTarget[]; truncated: boolean }
+  | { type: 'linkTargets'; id: string; files: FileTarget[]; truncated: boolean; error?: string }
   | { type: 'imagePicked'; id: string; src?: string; name?: string; error?: string; cancelled?: boolean };
 
 /**
@@ -26,7 +26,9 @@ export function insertDialogs(options: {
   const linkText = $<HTMLInputElement>('link-text'), linkUrl = $<HTMLInputElement>('link-url'), fileFilter = $<HTMLInputElement>('link-file-filter');
   const imageSrc = $<HTMLInputElement>('image-src'), imageAlt = $<HTMLInputElement>('image-alt'), imageStatus = $('image-status');
   let opened: { doc: PMNode; selection: Selection } | undefined;
-  let files: FileTarget[] | undefined, filesRequest = '', pickRequest = '', wantedFile = '', composing = false, uploading = false;
+  let files: FileTarget[] | undefined, filesRequest = '', pickRequest = '', wantedFile = '', originalHref = '', composing = false, uploading = false, imageSession = 0;
+  /** `docs/a.md` and `./docs/a.md` name the same file. */
+  const sameFile = (a: string, b: string) => !!a && !!b && a.replace(/^\.\//, '') === b.replace(/^\.\//, '');
 
   /* The document and selection a dialog was opened for; a reload in between cancels the edit. */
   function remember() {
@@ -87,12 +89,13 @@ export function insertDialogs(options: {
     if (!files) return;
     const selected = list.querySelector<HTMLInputElement>('input:checked')?.value ?? wantedFile;
     const shown = filterTargets(files, fileFilter.value);
-    list.replaceChildren(...shown.map(file => choice('link-file', file.href, file.label.split('/').pop()!, file.label.includes('/') ? file.label : '', file.href === selected)));
+    list.replaceChildren(...shown.map(file => choice('link-file', file.href, file.label.split('/').pop()!, file.label.includes('/') ? file.label : '', sameFile(file.href, selected))));
     status.textContent = !files.length ? t('ほかのMarkdownファイルが見つかりません。') : !shown.length ? t('一致するファイルがありません。') : shown.length < files.length ? t('{0}件中 {1}件を表示', files.length, shown.length) : '';
   }
   function destination(): string | undefined {
     const current = kind();
-    if (current === 'web') return normalizeLinkInput(linkUrl.value);
+    // A destination already in the document (such as docs/a.md) is kept as written.
+    if (current === 'web') return originalHref && linkUrl.value.trim() === originalHref ? originalHref : normalizeLinkInput(linkUrl.value);
     return linkDialog.querySelector<HTMLInputElement>(`input[name="${current === 'heading' ? 'link-heading' : 'link-file'}"]:checked`)?.value;
   }
   function preview() {
@@ -105,12 +108,13 @@ export function insertDialogs(options: {
     files = undefined; wantedFile = ''; fileFilter.value = ''; $('link-files').replaceChildren(); $('link-files-status').textContent = '';
     linkText.value = context.text; linkText.disabled = !context.textEditable; $('link-text-help').hidden = context.textEditable;
     linkUrl.value = '';
-    const href = context.href ?? '';
+    const href = context.href ?? ''; originalHref = href;
     let start: 'web' | 'heading' | 'file' = 'web';
     if (href.startsWith('#') && renderHeadings(href)) start = 'heading';
     else {
       renderHeadings();
-      if (/^\.{0,2}\//.test(href)) { start = 'file'; wantedFile = href; } else linkUrl.value = href;
+      // Paths without a scheme (./a.md, ../a.md, docs/a.md) are files; the rest are addresses.
+      if (href && !href.startsWith('#') && !href.startsWith('//') && !/^[a-z][a-z0-9+.-]*:/i.test(href)) { start = 'file'; wantedFile = href; } else linkUrl.value = href;
     }
     $('link-title').textContent = href ? t('リンクを編集') : t('リンクを追加');
     $('link-apply-label').textContent = href ? t('更新') : t('追加する');
@@ -157,7 +161,7 @@ export function insertDialogs(options: {
     const editor = options.editor(); if (!editor) return;
     const current = editor.selectedImage; remember();
     imageSrc.value = current?.src ?? ''; imageAlt.value = current?.alt ?? '';
-    pickRequest = ''; busy(false); setStatus();
+    pickRequest = ''; imageSession++; busy(false); setStatus();
     $('image-title').textContent = current ? t('画像を編集') : t('画像を挿入');
     $('image-apply-label').textContent = current ? t('更新') : t('挿入');
     imageDialog.showModal();
@@ -172,13 +176,15 @@ export function insertDialogs(options: {
     if (uploading) return;
     if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) { setStatus(t('PNG・JPEG・GIF・WebPの画像を選んでください。'), true); return; }
     if (file.size > 10 * 1024 * 1024) { setStatus(t('画像は10MB以下で選んでください。'), true); return; }
+    // An upload that finishes after the dialog was closed or reopened belongs to nobody.
+    const session = imageSession, current = () => imageDialog.open && session === imageSession;
     busy(true); setStatus(t('画像を保存しています…'));
     try {
       const src = await options.saveImage(file);
-      if (!imageDialog.open) return;
+      if (!current()) return;
       imageSrc.value = src; setStatus(t('画像を保存しました。説明を書いて「{0}」を押します。', $('image-apply-label').textContent ?? '')); imageAlt.focus();
-    } catch (reason) { if (imageDialog.open) setStatus(reason instanceof Error ? reason.message : String(reason), true); }
-    finally { busy(false); }
+    } catch (reason) { if (current()) setStatus(reason instanceof Error ? reason.message : String(reason), true); }
+    finally { if (session === imageSession) busy(false); }
   }
   const drop = $('image-drop');
   drop.addEventListener('dragover', event => { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); drop.classList.add('dragging'); } });
@@ -201,7 +207,8 @@ export function insertDialogs(options: {
     if (!src) { setStatus(t('画像を選ぶか、パスまたはURLを入力してください。'), true); imageSrc.focus(); return; }
     if (!unchanged()) { finish(imageDialog); options.feedback(t('本文が更新されたため、画像を挿入しませんでした。もう一度お試しください。'), true); return; }
     const editor = options.editor();
-    if (!editor?.image(src, imageAlt.value.trim().replace(/[\r\n]+/g, ' '))) { setStatus(t('この画像は挿入できません。画像のパスまたは https:// のURLを入力してください。'), true); return; }
+    if (!editor?.view.editable || editor.composing) { setStatus(t('いまは編集できません。少し待ってからもう一度お試しください。'), true); return; }
+    if (!editor.image(src, imageAlt.value.trim().replace(/[\r\n]+/g, ' '))) { setStatus(t('この画像は挿入できません。画像のパスまたは https:// のURLを入力してください。'), true); return; }
     finish(imageDialog);
   });
 
@@ -213,9 +220,10 @@ export function insertDialogs(options: {
       if (message.type === 'linkTargets') {
         if (message.id !== filesRequest) return true;
         files = message.files; renderFiles();
-        if (message.truncated) $('link-files-status').textContent = t('ファイルが多いため、最初の{0}件だけを表示しています。', files.length);
+        if (message.error) $('link-files-status').textContent = t('ファイルの一覧を読み込めませんでした。{0}', message.error);
+        else if (message.truncated) $('link-files-status').textContent = t('ファイルが多いため、最初の{0}件だけを表示しています。', files.length);
         // A link to a file not in the list stays editable as an address.
-        if (wantedFile && !files.some(file => file.href === wantedFile) && kind() === 'file') { linkUrl.value = wantedFile; setKind('web'); }
+        if (wantedFile && !files.some(file => sameFile(file.href, wantedFile)) && kind() === 'file') { linkUrl.value = wantedFile; setKind('web'); }
         wantedFile = ''; preview();
         return true;
       }

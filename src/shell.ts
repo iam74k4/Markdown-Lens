@@ -62,7 +62,7 @@ function linkDialog(): string {
   const kind = (value: string, label: string, checked = false) => `<label><input type="radio" name="link-kind" value="${value}"${checked ? ' checked' : ''}><span>${label}</span></label>`;
   return `<dialog id="link-dialog" class="insert-dialog" aria-labelledby="link-title"><form id="link-form" method="dialog" novalidate>
     <h2 id="link-title">${t('リンクを追加')}</h2>
-    <label for="link-text">${t('表示する文字')}</label><input id="link-text" type="text" autocomplete="off" aria-describedby="link-text-help"><small id="link-text-help" class="dialog-help" hidden>${t('複数の段落にまたがる選択では、文字はそのままでリンクだけを付けます。')}</small>
+    <label for="link-text">${t('表示する文字')}</label><input id="link-text" type="text" autocomplete="off" aria-describedby="link-text-help"><small id="link-text-help" class="dialog-help" hidden>${t('選んだ文字に書式や画像が混ざっているか、複数の段落にまたがるため、文字はそのままでリンクだけを付けます。')}</small>
     <fieldset class="segmented"><legend>${t('リンク先')}</legend><div class="segmented-options">${kind('web', t('Webページ'), true)}${kind('heading', t('この文書の見出し'))}${kind('file', t('ほかのファイル'))}</div></fieldset>
     <div id="link-panel-web" class="link-panel"><label for="link-url">${t('アドレス（URL）')}</label><input id="link-url" type="text" placeholder="https://example.com" autocomplete="off" spellcheck="false"><small class="dialog-help">${t('ブラウザーのアドレス欄からコピーして貼り付けます。')}</small></div>
     <div id="link-panel-heading" class="link-panel" hidden><div id="link-headings" class="choice-list" role="radiogroup" aria-label="${t('この文書の見出し')}"></div><p id="link-headings-empty" class="dialog-help" hidden>${t('見出しがありません。')}</p></div>

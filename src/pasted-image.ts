@@ -56,7 +56,10 @@ const linkable = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
 export async function importImageFile(documentPath: string, roots: string[], filePath: string, folderName = '.markdown-lens-images'): Promise<string> {
   const target = await realpath(filePath);
   const { parent, inside } = await workspaceCheck(documentPath, roots);
-  if (inside(target) && inside(parent) && linkable.test(target)) return markdownHref(relative(parent, target).split(sep).join('/'));
+  const path = relative(parent, target);
+  // Another drive has no relative path (Windows), so such an image is copied like one from outside.
+  if (inside(target) && inside(parent) && linkable.test(target) && !isAbsolute(path)) return markdownHref(path.split(sep).join('/'));
+  if (/\.(avif|svg)$/i.test(target)) throw new Error(t('SVG・AVIFの画像は、ワークスペース内にあるものだけ挿入できます。PNG・JPEG・GIF・WebPを使うか、画像をワークスペースに置いてください。'));
   if ((await stat(target)).size > MAX_IMAGE_BYTES) throw new Error(t('画像は10MB以下で選んでください。'));
   const { bytes, extension } = imageBytes(await readFile(target));
   const stem = basename(target, extname(target)).normalize('NFC').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || randomUUID();

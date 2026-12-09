@@ -442,6 +442,75 @@ try {
   await easy.keyboard.press('Escape');
   await easy.close();
 
+  // Edge cases from review: tables inside tables, relative links, Escape with the bar pinned, mixed styles.
+  // Each starts from a freshly opened document; an unsaved draft would rightly hold off a host update.
+  const edgeErrors = []; let edge;
+  const edgeDraft = () => posted(edge).then(m => m.filter(x => x.type === 'draft').at(-1)?.text ?? '');
+  const load = async markdown => {
+    await edge?.close();
+    edge = await browser.newPage({ viewport: { width: 1100, height: 800 } }); edge.on('pageerror', e => edgeErrors.push(e.message));
+    await edge.goto(await page('ja'));
+    await expect.poll(() => posted(edge).then(m => m.some(x => x.type === 'ready'))).toBe(true);
+    await send(edge, { type: 'update', state: state(markdown, markdown, { settings: off }) });
+    await expect(edge.locator('.ProseMirror')).toBeVisible();
+  };
+  // A table chosen inside a table goes after it, whole, with the cursor in the new header row.
+  await load('| a | b |\n| --- | --- |\n| 1 | 2 |\n');
+  await edge.locator('.ProseMirror td').first().click(); await edge.waitForTimeout(60);
+  await edge.locator('#simple-table').click(); await edge.keyboard.press('Enter'); await edge.waitForTimeout(60);
+  await edge.keyboard.type('X');
+  await expect.poll(edgeDraft).toBe('| a | b |\n| --- | --- |\n| 1 | 2 |\n\n| X |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n');
+  // A relative link without ./ can be renamed, and keeps its destination.
+  await load('See [Guide](docs/guide.md) now.\n');
+  await edge.locator('.ProseMirror a').click(); await edge.waitForTimeout(60);
+  await edge.locator('#simple-toolbar [data-format="link"]').click();
+  await expect(edge.locator('#link-dialog')).toBeVisible();
+  const request = (await posted(edge)).filter(m => m.type === 'linkTargets').at(-1);
+  await send(edge, { type: 'linkTargets', id: request.id, files: [{ label: 'docs/guide.md', href: './docs/guide.md' }], truncated: false });
+  await expect(edge.locator('#link-files input[value="./docs/guide.md"]')).toBeChecked();
+  await edge.locator('#link-text').fill('The guide'); await edge.locator('#link-apply').click();
+  await expect(edge.locator('#link-dialog')).toBeHidden();
+  await expect.poll(edgeDraft).toBe('See [The guide](./docs/guide.md) now.\n');
+  // A relative image path not in the file list stays as written.
+  await load('See [shot](image.png) now.\n');
+  await edge.locator('.ProseMirror a').click(); await edge.waitForTimeout(60);
+  await edge.locator('#simple-toolbar [data-format="link"]').click();
+  const request2 = (await posted(edge)).filter(m => m.type === 'linkTargets').at(-1);
+  await send(edge, { type: 'linkTargets', id: request2.id, files: [], truncated: false });
+  await expect(edge.locator('#link-url')).toHaveValue('image.png');
+  await edge.locator('#link-text').fill('screenshot'); await edge.locator('#link-apply').click();
+  await expect.poll(edgeDraft).toBe('See [screenshot](image.png) now.\n');
+  // When the host cannot list files, the dialog says so instead of waiting forever.
+  await load('Plain words.\n');
+  await edge.locator('.ProseMirror p').click(); await edge.keyboard.press('End'); await edge.keyboard.press('Shift+Home');
+  await edge.locator('#simple-toolbar [data-format="link"]').click();
+  await edge.getByRole('radio', { name: 'ほかのファイル', exact: true }).click();
+  const request3 = (await posted(edge)).filter(m => m.type === 'linkTargets').at(-1);
+  await send(edge, { type: 'linkTargets', id: request3.id, files: [], truncated: false, error: 'EACCES' });
+  await expect(edge.locator('#link-files-status')).toHaveText('ファイルの一覧を読み込めませんでした。EACCES');
+  // A typed heading with spaces becomes its anchor.
+  await edge.getByRole('radio', { name: 'Webページ', exact: true }).click();
+  await edge.locator('#link-url').fill('#Getting started'); await edge.locator('#link-apply').click();
+  await expect.poll(edgeDraft).toBe('[Plain words.](#getting-started)\n');
+  // Escape closes the dialog at once, even with the formatting bar pinned behind it.
+  await load('word here\n');
+  await edge.locator('.ProseMirror p').click(); await edge.keyboard.press('Alt+F10');
+  await expect(edge.locator('#formatting')).toBeVisible();
+  await edge.locator('#formatting [data-format="link"]').click();
+  await expect(edge.locator('#link-dialog')).toBeVisible();
+  await edge.keyboard.press('Escape');
+  await expect(edge.locator('#link-dialog')).toBeHidden();
+  // Words with mixed styles are linked as they are; the text field explains why it cannot change them.
+  await load('see **bold** here\n');
+  await edge.locator('.ProseMirror p').click(); await edge.keyboard.press('End'); await edge.keyboard.press('Shift+Home');
+  await edge.locator('#simple-toolbar [data-format="link"]').click();
+  await expect(edge.locator('#link-text')).toBeDisabled();
+  await expect(edge.locator('#link-text-help')).toBeVisible();
+  await edge.locator('#link-url').fill('https://example.com'); await edge.locator('#link-apply').click();
+  await expect.poll(edgeDraft).toBe('[see **bold** here](https://example.com)\n');
+  expect(edgeErrors).toEqual([]);
+  await edge.close();
+
   // English UI.
   const en = await browser.newPage({ viewport: { width: 900, height: 700 } });
   const enErrors = []; en.on('pageerror', e => enErrors.push(e.message));

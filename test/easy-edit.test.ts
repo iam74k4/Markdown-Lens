@@ -42,6 +42,8 @@ test('typed web addresses become safe links or are refused', () => {
   assert.equal(normalizeLinkInput('www.example.com/path'), 'https://www.example.com/path');
   assert.equal(normalizeLinkInput('team@example.com'), 'mailto:team@example.com');
   assert.equal(normalizeLinkInput('#決まったこと'), '#決まったこと');
+  // A heading typed with spaces becomes its anchor; a space would end the Markdown destination.
+  assert.equal(normalizeLinkInput('#Getting started'), '#getting-started');
   assert.equal(normalizeLinkInput('./guide.md'), './guide.md');
   for (const bad of ['', '   ', 'javascript:alert(1)', 'command:workbench.action.reloadWindow', 'data:text/html,x', 'example', 'https://a\nb']) assert.equal(normalizeLinkInput(bad), undefined, bad);
 });
@@ -81,6 +83,11 @@ test('a chosen image from outside is copied beside the document under its own na
     await assert.rejects(importImageFile(document, [dir], join(outside, 'fake.png')));
     await writeFile(join(outside, 'large.png'), Buffer.concat([png, Buffer.alloc(10 * 1024 * 1024)]));
     await assert.rejects(importImageFile(document, [dir], join(outside, 'large.png')), /10MB/);
+    // The picker offers SVG for workspace images; one from outside is refused with a reason, not a format error.
+    await writeFile(join(outside, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    await assert.rejects(importImageFile(document, [dir], join(outside, 'logo.svg')), /SVG/);
+    await writeFile(join(dir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    assert.equal(await importImageFile(document, [dir], join(dir, 'logo.svg')), '../logo.svg');
   } finally { await rm(dir, { recursive: true, force: true }); await rm(outside, { recursive: true, force: true }); }
 });
 

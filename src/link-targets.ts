@@ -33,7 +33,8 @@ export function normalizeLinkInput(value: string): string | undefined {
   if (!href || /[\r\n\0]/.test(href)) return;
   if (/^www\.[^\s/]+\.[^\s/]/i.test(href)) href = 'https://' + href;
   else if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(href)) href = 'mailto:' + href;
-  if (/\s/.test(href) && !href.startsWith('#')) href = href.replace(/\s/g, encode);
+  // Spaces would end the destination: an in-page anchor becomes the heading's slug, anything else is percent-encoded.
+  if (/\s/.test(href)) href = href.startsWith('#') ? '#' + headingSlug(href.slice(1)) : href.replace(/\s/g, encode);
   return allowed.test(href) ? href : undefined;
 }
 
