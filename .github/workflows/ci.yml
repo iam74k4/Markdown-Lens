@@ -68,8 +68,14 @@ jobs:
           curl -fsSL "$url" -o "$RUNNER_TEMP/cursor.AppImage"
           chmod +x "$RUNNER_TEMP/cursor.AppImage"
           (cd "$RUNNER_TEMP" && ./cursor.AppImage --appimage-extract > /dev/null)
-          exe=$(find "$RUNNER_TEMP/squashfs-root" -path '*/share/cursor/cursor' -type f | head -n 1)
-          test -n "$exe"
+          root="$RUNNER_TEMP/squashfs-root"
+          # The Electron executable sits beside resources/app; its folder and file type have changed between releases.
+          app=$(find "$root" -path '*/resources/app/product.json' -type f | head -n 1)
+          test -n "$app" || { echo "No resources/app/product.json in the AppImage:" >&2; find "$root" -maxdepth 3 >&2; exit 1; }
+          base=$(dirname "$(dirname "$(dirname "$app")")")
+          exe=$(find "$base" -maxdepth 1 \( -type f -o -type l \) -iname cursor | head -n 1)
+          test -n "$exe" || { echo "No Cursor executable beside $base/resources:" >&2; ls -la "$base" >&2; exit 1; }
+          echo "Cursor executable: $exe"
           echo "CURSOR_EXECUTABLE=$exe" >> "$GITHUB_ENV"
       - run: xvfb-run -a npm run test:host
         env:
@@ -172,8 +178,14 @@ jobs:
           curl -fsSL "$url" -o "$RUNNER_TEMP/cursor.AppImage"
           chmod +x "$RUNNER_TEMP/cursor.AppImage"
           (cd "$RUNNER_TEMP" && ./cursor.AppImage --appimage-extract > /dev/null)
-          exe=$(find "$RUNNER_TEMP/squashfs-root" -path '*/share/cursor/cursor' -type f | head -n 1)
-          test -n "$exe"
+          root="$RUNNER_TEMP/squashfs-root"
+          # The Electron executable sits beside resources/app; its folder and file type have changed between releases.
+          app=$(find "$root" -path '*/resources/app/product.json' -type f | head -n 1)
+          test -n "$app" || { echo "No resources/app/product.json in the AppImage:" >&2; find "$root" -maxdepth 3 >&2; exit 1; }
+          base=$(dirname "$(dirname "$(dirname "$app")")")
+          exe=$(find "$base" -maxdepth 1 \( -type f -o -type l \) -iname cursor | head -n 1)
+          test -n "$exe" || { echo "No Cursor executable beside $base/resources:" >&2; ls -la "$base" >&2; exit 1; }
+          echo "Cursor executable: $exe"
           echo "CURSOR_EXECUTABLE=$exe" >> "$GITHUB_ENV"
       - run: xvfb-run -a -s "-screen 0 1440x1000x24" npm run test:ui
         env:
