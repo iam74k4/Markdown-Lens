@@ -14,10 +14,18 @@ export async function externalRefreshChecks(api: { open(uri: vscode.Uri): Promis
   await mkdir(folder, { recursive: true });
   const panels: ReviewPanel[] = [];
   const open = async (uri: vscode.Uri) => { const panel = await api.open(uri); panels.push(panel); return panel; };
-  const until = async (test: () => boolean, label: string) => {
+  const until = async (test: () => boolean, label: string | (() => string)) => {
     const deadline = Date.now() + 10000;
-    while (!test()) { assert.ok(Date.now() < deadline, label); await new Promise(resolve => setTimeout(resolve, 80)); }
+    while (!test()) { if (Date.now() >= deadline) assert.fail(typeof label === 'string' ? label : label()); await new Promise(resolve => setTimeout(resolve, 80)); }
   };
+  // Tab activity, reported if the temporary synchronization tab stays open.
+  const started = Date.now(), trace: string[] = [];
+  const name = (tab: vscode.Tab) => tab.label + (tab.isDirty ? '*' : '') + '@' + tab.group.viewColumn;
+  const tabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).map(name).join(', ') || 'none';
+  const tracing = [
+    vscode.window.tabGroups.onDidChangeTabs(e => trace.push(`${Date.now() - started}ms tabs +[${e.opened.map(name)}] -[${e.closed.map(name)}] ~[${e.changed.map(name)}]`)),
+    vscode.window.tabGroups.onDidChangeTabGroups(e => trace.push(`${Date.now() - started}ms groups +${e.opened.length} -${e.closed.length} ~${e.changed.length}: ${tabs()}`)),
+  ];
   try {
     const uri = vscode.Uri.file(join(folder, 'preview-only.md'));
     const before = '# External edit\n\nOld first.\n\nOld second.\n';
@@ -59,12 +67,14 @@ export async function externalRefreshChecks(api: { open(uri: vscode.Uri): Promis
     await writeFile(uri.fsPath, newer);
     await until(() => panel.inspect()?.markdown === newer, 'external edit arrives while a rich draft exists');
     assert.equal(panel.inspect()!.draft?.text, concurrent + 'my draft');
+    const tabsBeforeSave = tabs(), saveStarted = Date.now() - started;
     await panel.receive({ type: 'edit', id: 'new-draft', revision: panel.inspect()!.revision, text: newer + 'saved edit\n', save: true });
     assert.equal(panel.inspect()!.editResult?.accepted, true);
     assert.equal(await readFile(uri.fsPath, 'utf8'), newer + 'saved edit\n');
     assert.equal(vscode.window.visibleTextEditors.some(e => e.document.uri.toString() === uri.toString()), false);
     // In a slow remote window the tab can reach the extension host after the save and is closed then.
-    await until(() => !vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString()), 'temporary synchronization tab is closed');
+    await until(() => !vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === uri.toString()),
+      () => `temporary synchronization tab is closed. Tabs before the save at ${saveStarted}ms: ${tabsBeforeSave}; now: ${tabs()}; events: ${trace.join(' | ') || 'none'}`);
 
     // A native unsaved buffer must win over a competing filesystem write.
     const doc = await vscode.workspace.openTextDocument(uri);
@@ -88,6 +98,7 @@ export async function externalRefreshChecks(api: { open(uri: vscode.Uri): Promis
       'pending file counts use disk for clean buffers; external UTF-16 BOM edits preserve Japanese text',
     ];
   } finally {
+    tracing.forEach(listener => listener.dispose());
     panels.forEach(panel => panel.panel.dispose());
     await config.update('watcherExclude', previous, vscode.ConfigurationTarget.Workspace);
   }

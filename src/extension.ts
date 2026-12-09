@@ -514,29 +514,33 @@ export class ReviewPanel implements vscode.Disposable {
       return await this.document();
     } finally {
       if (!this.disposed) this.panel.reveal(this.panel.viewColumn, true);
-      const find = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => !existing.has(tab) && !tab.isDirty && isThisFile(tab));
+      // With no tab for the file before, any clean tab for it is ours: a full tab-model refresh replaces tab objects.
+      const ours = (tab: vscode.Tab) => isThisFile(tab) && !tab.isDirty && (!hadTab || !existing.has(tab));
+      const find = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(ours);
       let temporary = find();
       // The tab model can reach the extension host after showTextDocument resolves, notably in remote
       // windows. Wait briefly for the tab we opened, but only when the file had no tab before.
       for (const deadline = Date.now() + 1000; opened && !hadTab && !temporary.length && Date.now() < deadline; temporary = find())
         await new Promise(resolve => setTimeout(resolve, 25));
       if (temporary.length) await vscode.window.tabGroups.close(temporary, true);
-      else if (opened && !hadTab && !this.disposed) this.closeLateTab(tab => !existing.has(tab) && isThisFile(tab));
+      else if (opened && !hadTab && !this.disposed) this.closeLateTab(find);
     }
   }
   private lateTab?: vscode.Disposable;
-  /** On a slow remote window the tab can arrive seconds later; close it then, once it is clean, without delaying the save. */
-  private closeLateTab(ours: (tab: vscode.Tab) => boolean): void {
+  /**
+   * On a slow remote window the tab can arrive seconds later; close it then, once it is clean, without
+   * delaying the save. Poll: a full tab-model refresh reaches extensions as a group change, not an opened tab.
+   */
+  private closeLateTab(find: () => vscode.Tab[]): void {
     this.lateTab?.dispose();
-    const stop = () => { clearTimeout(timer); listener.dispose(); if (this.lateTab === handle) this.lateTab = undefined; };
-    const handle = new vscode.Disposable(stop);
-    const listener = vscode.window.tabGroups.onDidChangeTabs(({ opened, changed }) => {
-      const late = [...opened, ...changed].filter(tab => ours(tab) && !tab.isDirty);
-      if (!late.length) return;
-      stop();
-      void Promise.resolve(vscode.window.tabGroups.close(late, true)).catch(() => undefined);
-    });
-    const timer = setTimeout(stop, 10000);
+    const deadline = Date.now() + 10000;
+    const timer = setInterval(() => {
+      const late = find();
+      if (!late.length && Date.now() < deadline) return;
+      handle.dispose();
+      if (late.length) void Promise.resolve(vscode.window.tabGroups.close(late, true)).catch(() => undefined);
+    }, 100);
+    const handle = new vscode.Disposable(() => { clearInterval(timer); if (this.lateTab === handle) this.lateTab = undefined; });
     this.lateTab = handle;
   }
   private async applyText(doc: vscode.TextDocument, text: string, eol?: 'LF' | 'CRLF'): Promise<boolean> {
