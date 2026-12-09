@@ -2,7 +2,7 @@
   "name": "markdown-lens-review",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "publisher": "iam74k4",
   "license": "MIT",
   "engines": {
@@ -320,6 +320,11 @@
           "default": true,
           "markdownDescription": "%config.math%"
         },
+        "markdownLens.toolbar": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.toolbar%"
+        },
         "markdownLens.storageRetentionDays": {
           "type": "number",
           "default": 14,
@@ -333,7 +338,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
-    "test": "tsx --test test/syntax.test.ts test/core.test.ts test/store.test.ts test/rich.test.ts test/features.test.ts test/inline-review.test.ts test/quick-table.test.ts test/section-folding.test.ts test/colors.test.ts test/productivity.test.ts test/host-logic.test.ts",
+    "test": "tsx --test test/syntax.test.ts test/core.test.ts test/store.test.ts test/rich.test.ts test/features.test.ts test/inline-review.test.ts test/quick-table.test.ts test/section-folding.test.ts test/colors.test.ts test/productivity.test.ts test/host-logic.test.ts test/easy-edit.test.ts",
     "test:host": "node scripts/run-host-tests.mjs",
     "test:ui": "node scripts/run-ui-tests.mjs",
     "vscode:prepublish": "npm run check && npm run build && node scripts/notices.mjs",

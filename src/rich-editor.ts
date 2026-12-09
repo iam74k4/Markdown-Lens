@@ -1,4 +1,4 @@
-import { EditorState, Command, TextSelection, NodeSelection } from 'prosemirror-state';
+import { EditorState, Command, TextSelection, NodeSelection, Plugin, PluginKey } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { baseKeymap, chainCommands, exitCode, setBlockType, toggleMark, wrapIn, lift } from 'prosemirror-commands';
 import { history, redo, undo } from 'prosemirror-history';
@@ -20,10 +20,11 @@ import { rawNodeViews, inlineHtmlPreview } from './rich-raw';
 import { linkDecorations, linkAt, type LinkRequest } from './rich-links';
 import { t } from './i18n';
 import { headingSlug } from './markdown-syntax';
+import { anchorSlugs } from './link-targets';
 import { searchPlugin, searchKey, findText, Match } from './search';
 import { closeHistory } from 'prosemirror-history';
 import { limits, byteLength } from './limits';
-import type { Node as PMNode, MarkType } from 'prosemirror-model';
+import type { Node as PMNode, Mark, MarkType } from 'prosemirror-model';
 
 /** `**bold**`, `*em*`, `` `code` `` and `~~strike~~` typed in Preview become formatting. */
 function markRule(pattern: RegExp, type: MarkType): InputRule {
@@ -33,6 +34,21 @@ function markRule(pattern: RegExp, type: MarkType): InputRule {
     return state.tr.replaceWith(from, end, schema.text(text, [...state.doc.resolve(start).marks(), type.create()])).removeStoredMark(type);
   });
 }
+
+/** Hint text in a document that is entirely empty. Hidden while an IME composes, so it never overlaps candidates. */
+const placeholderKey = new PluginKey<{ empty?: string }>('placeholder');
+const placeholderPlugin = new Plugin<{ empty?: string }>({
+  key: placeholderKey,
+  state: { init: () => ({}), apply: (tr, value) => tr.getMeta(placeholderKey) ?? value },
+  props: { decorations(state) {
+    const { empty } = placeholderKey.getState(state) ?? {}, doc = state.doc, first = doc.firstChild;
+    if (!empty || doc.childCount !== 1 || first?.type !== schema.nodes.paragraph || first.content.size) return null;
+    return DecorationSet.create(doc, [Decoration.node(0, first.nodeSize, { class: 'empty-document', 'data-placeholder': empty })]);
+  } },
+});
+
+export type BlockType = 'paragraph' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'code' | 'other';
+export interface LinkContext { text: string; href?: string; textEditable: boolean }
 
 export class RichEditor {
   readonly view: EditorView;
@@ -56,6 +72,8 @@ export class RichEditor {
   private rawTarget = -1;
   /** Called for ⌘/Ctrl+click on a link, bare URL or wiki link. */
   onLink?: (link: LinkRequest) => void;
+  /** Opens the link or image dialog for the Link and Image commands. */
+  onDialog?: (kind: 'link' | 'image') => void;
   constructor(element: HTMLElement, source: string, private onChange: () => void, private onFoldChange: () => void = () => {}) {
     this.model = parseRichMarkdown(source);
     const rules = inputRules({ rules: [
@@ -74,7 +92,7 @@ export class RichEditor {
       markRule(/(?:^|[^`])(`([^`]+)`)$/, schema.marks.code),
       markRule(/(?:^|[^~])(~~([^~\s](?:[^~]*[^~\s])?)~~)$/, schema.marks.strike),
     ] });
-    const plugins = [searchPlugin, inlineReviewPlugin, quickTableSelection, inlineHtmlPreview, autoNumbering, history(), rules, keymap({
+    const plugins = [placeholderPlugin, searchPlugin, inlineReviewPlugin, quickTableSelection, inlineHtmlPreview, autoNumbering, history(), rules, keymap({
       'Mod-z': undo, 'Mod-Shift-z': redo, 'Mod-y': redo,
       'Mod-b': toggleMark(schema.marks.strong), 'Mod-i': toggleMark(schema.marks.em),
       'Mod-`': toggleMark(schema.marks.code),
@@ -152,6 +170,7 @@ export class RichEditor {
     this.colors = new ColorPalette(this.view, () => this.enabled && !this.composing);
     this.view.dom.addEventListener('compositionstart', () => {
       clearTimeout(this.compositionTimer); this.compositionLock = true; this.colors?.close(); this.colors?.update();
+      this.view.dom.classList.add('composing');
     }, true);
     this.view.dom.addEventListener('compositionend', () => {
       clearTimeout(this.compositionTimer);
@@ -159,6 +178,7 @@ export class RichEditor {
       // widgets, source synchronization and host updates paused until it settles.
       this.compositionTimer = setTimeout(() => {
         this.compositionLock = false;
+        this.view.dom.classList.remove('composing');
         if (this.decorationPending) this.decorate();
         this.updateToolbar();
         this.view.dom.dispatchEvent(new Event('composition-settled', { bubbles: true }));
@@ -216,7 +236,10 @@ export class RichEditor {
     this.textCache = undefined;
     this.model = parseRichMarkdown(source);
     this.plan = []; this.expanded.clear();
+    const hint = placeholderKey.getState(this.view.state);
     this.view.updateState(EditorState.create({ doc: restoreNumbering(this.model.doc, rules), plugins: this.view.state.plugins }));
+    // A reload keeps the hint text chosen for this panel.
+    if (hint?.empty) this.view.updateState(this.view.state.apply(this.view.state.tr.setMeta(placeholderKey, hint).setMeta('addToHistory', false)));
     this.decorate(); this.updateToolbar();
   }
   review(source: string, hunks: Hunk[], html: string): void {
@@ -373,7 +396,7 @@ export class RichEditor {
       undo, redo,
     };
     if (name === 'table') {
-      this.view.dispatch(this.view.state.tr.replaceSelectionWith(makeTable()).scrollIntoView());
+      this.insertTable(3, 2);
     } else if (name === 'task') {
       let found = false;
       const markTask = () => {
@@ -393,31 +416,106 @@ export class RichEditor {
       this.insertFrontMatter();
     } else if (name === 'mermaid') {
       this.view.dispatch(this.view.state.tr.replaceSelectionWith(schema.nodes.code_block.create({ params: 'mermaid' }, schema.text(`flowchart LR\nA[${t('開始')}] --> B[${t('完了')}]`))).scrollIntoView());
-    } else if (name === 'image') {
-      document.querySelector<HTMLFormElement>('#image-form')!.hidden = false;
-      const selected = this.view.state.selection instanceof NodeSelection ? this.view.state.selection.node : undefined;
-      document.querySelector<HTMLInputElement>('#image-src')!.value = selected?.type === schema.nodes.image ? selected.attrs.src : '';
-      document.querySelector<HTMLInputElement>('#image-alt')!.value = selected?.type === schema.nodes.image ? selected.attrs.alt : '';
-      document.querySelector<HTMLInputElement>('#image-src')!.focus();
-    } else if (name === 'link') {
-      const form = document.querySelector<HTMLFormElement>('#link-form')!;
-      form.hidden = false;
-      const field = document.querySelector<HTMLInputElement>('#link-url')!;
-      field.value = this.view.state.selection.$from.marks().find(m => m.type === schema.marks.link)?.attrs.href ?? '';
-      field.focus();
+    } else if (name === 'image' || name === 'link') {
+      this.onDialog?.(name);
     } else commands[name]?.(this.view.state, this.view.dispatch, this.view);
     if (!['link', 'image'].includes(name)) this.view.focus();
     this.updateToolbar();
+  }
+  /** The selected image, for editing it in the image dialog. */
+  get selectedImage(): { src: string; alt: string } | undefined {
+    const selection = this.view.state.selection;
+    return selection instanceof NodeSelection && selection.node.type === schema.nodes.image ? { src: selection.node.attrs.src, alt: selection.node.attrs.alt ?? '' } : undefined;
   }
   image(src: string, alt: string): boolean {
     if (!this.enabled || this.composing || !src || /[\r\n\0]/.test(src) || /^(?:javascript|command|data):/i.test(src)) return false;
     this.view.dispatch(this.view.state.tr.replaceSelectionWith(schema.nodes.image.create({ src, alt })).scrollIntoView()); this.view.focus(); return true;
   }
-  link(url: string): boolean {
+  /** Link the selection (or the link at the cursor). With `text`, the linked words become that text. An empty `url` removes the link. */
+  link(url: string, text?: string): boolean {
     if (!this.enabled || this.composing) return false;
-    if (url && !/^(https?:\/\/|mailto:|#|\/|\.\.?\/)/i.test(url)) return false;
+    // Relative paths (docs/a.md) and anchors are fine; of the schemes, only web and mail links.
+    if (url && (/[\s\0]/.test(url) || (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^(https?:\/\/|mailto:)/i.test(url)))) return false;
+    const { from, to, empty } = this.linkRange(), { state } = this.view;
+    const transaction = state.tr;
+    if (!url) transaction.removeMark(from, to, schema.marks.link);
+    else {
+      const mark = schema.marks.link.create({ href: url });
+      const current = state.doc.textBetween(from, to, ' '), label = text?.replace(/[\r\n]+/g, ' ');
+      const $from = state.doc.resolve(from), sameBlock = $from.sameParent(state.doc.resolve(to)) && $from.parent.inlineContent;
+      if (empty || (label && label !== current && sameBlock)) {
+        const value = label || url, marks = $from.marks().filter(m => m.type !== schema.marks.link);
+        transaction.replaceWith(from, to, schema.text(value, [...marks, mark]));
+        transaction.setSelection(TextSelection.create(transaction.doc, from + value.length)).removeStoredMark(schema.marks.link);
+      } else transaction.removeMark(from, to, schema.marks.link).addMark(from, to, mark);
+    }
+    this.view.dispatch(transaction.scrollIntoView()); this.view.focus(); return true;
+  }
+  private updateToolbar(): void {
+    this.colors?.update();
+    this.view.dom.dispatchEvent(new Event('table-tools-update'));
+    const { state } = this.view;
+    for (const [name, mark] of [['bold', 'strong'], ['italic', 'em'], ['inlineCode', 'code']]) {
+      const active = state.selection.empty ? schema.marks[mark].isInSet(state.storedMarks || state.selection.$from.marks()) : state.doc.rangeHasMark(state.selection.from, state.selection.to, schema.marks[mark]);
+      document.querySelectorAll(`[data-format="${name}"][aria-pressed]`).forEach(button => button.setAttribute('aria-pressed', String(!!active)));
+    }
+    this.view.dom.dispatchEvent(new Event('editor-selection-change', { bubbles: true }));
+    const select = document.querySelector<HTMLSelectElement>('#block-type'), block = this.blockType;
+    if (select) select.value = block === 'other' ? 'paragraph' : block;
+  }
+  /** The kind of text block at the cursor, as the block-type controls name it. */
+  get blockType(): BlockType {
+    const parent = this.view.state.selection.$from.parent;
+    return parent.type === schema.nodes.heading ? `h${parent.attrs.level}` as BlockType : parent.type === schema.nodes.code_block ? 'code' : parent.type === schema.nodes.paragraph ? 'paragraph' : 'other';
+  }
+  /** Hint shown in a document that is entirely empty. */
+  setPlaceholder(empty?: string): void {
+    if (placeholderKey.getState(this.view.state)?.empty === empty) return;
+    this.view.dispatch(this.view.state.tr.setMeta(placeholderKey, { empty }).setMeta('addToHistory', false));
+  }
+  /** Insert an empty table with a header row and put the cursor in its first cell. Inside a table, the new one goes after it. */
+  insertTable(rows: number, columns: number): boolean {
+    if (!this.enabled || this.composing || rows < 1 || columns < 1 || rows > 50 || columns > 20) return false;
+    const { state } = this.view, $from = state.selection.$from, table = makeTable(rows, columns);
+    let outer = 0;
+    for (let depth = $from.depth; depth > 0 && !outer; depth--) if ($from.node(depth).type === schema.nodes.table) outer = depth;
+    let found = -1, tr = state.tr;
+    if (outer) { found = $from.after(outer); tr = tr.insert(found, table); }
+    else {
+      const start = tr.replaceSelectionWith(table).mapping.map(state.selection.from, -1);
+      // Containers around the cursor (a quote or a list) start before it; the new table does not.
+      tr.doc.nodesBetween(Math.min(start, tr.doc.content.size), tr.doc.content.size, (node, pos) => {
+        if (found < 0 && node.type === schema.nodes.table && pos >= start) found = pos;
+        return found < 0;
+      });
+    }
+    if (found >= 0) tr.setSelection(TextSelection.near(tr.doc.resolve(found + 1)));
+    this.view.dispatch(tr.scrollIntoView()); this.view.focus(); return true;
+  }
+  /** Headings of this document as in-document links, in order. */
+  get headingTargets(): { title: string; level: number; href: string }[] {
+    const sections = headingSections(this.view.state.doc, true), slugs = anchorSlugs(sections.map(s => s.title));
+    return sections.map((section, i) => ({ title: section.title, level: section.level, href: '#' + slugs[i] })).filter(target => target.title.trim() && target.href !== '#');
+  }
+  /** What the link dialog starts from: the selected text, or the link under the cursor. */
+  linkContext(): LinkContext {
+    const range = this.linkRange(), { $from, $to } = this.view.state.selection, doc = this.view.state.doc;
+    // New words replace the range with text in one style, so offer that only when no styles, images or breaks would be lost.
+    let plain = true, style: readonly Mark[] | undefined;
+    doc.nodesBetween(range.from, range.to, node => {
+      if (!node.isInline) return true;
+      const marks = node.marks.filter(mark => mark.type !== schema.marks.link);
+      if (!node.isText || (style && !(style.length === marks.length && style.every((mark, i) => mark.eq(marks[i]))))) plain = false;
+      style ??= marks;
+      return false;
+    });
+    return { text: doc.textBetween(range.from, range.to, ' '), href: range.href, textEditable: plain && $from.sameParent($to) && $from.parent.inlineContent && !$from.parent.type.spec.code };
+  }
+  /** The selection, widened to the whole link when the cursor sits inside one. */
+  private linkRange(): { from: number; to: number; empty: boolean; href?: string } {
     let { from, to, empty } = this.view.state.selection;
-    const existing = this.view.state.selection.$from.marks().find(mark => mark.type === schema.marks.link);
+    const { $from, $to } = this.view.state.selection;
+    const existing = (empty ? $from.marks() : $from.marksAcross($to) ?? []).find(mark => mark.type === schema.marks.link);
     if (empty && existing) {
       const parent = this.view.state.selection.$from.parent, start = this.view.state.selection.$from.start();
       let rangeStart = -1, rangeEnd = -1;
@@ -429,25 +527,6 @@ export class RichEditor {
         }
       });
     }
-    const transaction = this.view.state.tr;
-    if (!url) transaction.removeMark(from, to, schema.marks.link);
-    else if (empty) {
-      transaction.insertText(url, from).addMark(from, from + url.length, schema.marks.link.create({ href: url }));
-      transaction.setSelection(TextSelection.create(transaction.doc, from + url.length));
-    } else transaction.addMark(from, to, schema.marks.link.create({ href: url }));
-    this.view.dispatch(transaction); this.view.focus(); return true;
-  }
-  private updateToolbar(): void {
-    this.colors?.update();
-    this.view.dom.dispatchEvent(new Event('table-tools-update'));
-    const { state } = this.view;
-    for (const [name, mark] of [['bold', 'strong'], ['italic', 'em'], ['inlineCode', 'code']]) {
-      const active = state.selection.empty ? schema.marks[mark].isInSet(state.storedMarks || state.selection.$from.marks()) : state.doc.rangeHasMark(state.selection.from, state.selection.to, schema.marks[mark]);
-      document.querySelector(`[data-format="${name}"]`)?.setAttribute('aria-pressed', String(!!active));
-    }
-    this.view.dom.dispatchEvent(new Event('editor-selection-change', { bubbles: true }));
-    const parent = state.selection.$from.parent;
-    const select = document.querySelector<HTMLSelectElement>('#block-type');
-    if (select) select.value = parent.type === schema.nodes.heading ? `h${parent.attrs.level}` : parent.type === schema.nodes.code_block ? 'code' : 'paragraph';
+    return { from, to, empty, href: existing?.attrs.href };
   }
 }

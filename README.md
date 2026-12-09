@@ -8,11 +8,11 @@
 
 **緑のマーカーで変更を見つける → 必要ならその場で編集 → ↶ 戻す / ✓ 確認済み。**
 
-> このREADMEは **0.14.0** の機能を紹介しています。操作画面は0.13.0、その他の機能画像は0.9.0〜0.12.0のサンプル文書を使って **VS Codeの実際の拡張画面** を撮影したものです。0.14.0の記法表示の画像は、同じWebviewを検証用ブラウザーで表示したものです。ストア表示名は **Markdown Lens — WYSIWYG & Review**、コマンド名は **Markdown Lens** です。画像内には旧表示名が含まれます。
+> このREADMEは **0.15.0** の機能を紹介しています。操作画面は0.13.0、その他の機能画像は0.9.0〜0.12.0のサンプル文書を使って **VS Codeの実際の拡張画面** を撮影したものです。0.15.0のツールバー・リンクのダイアログと、0.14.0の記法表示の画像は、同じWebviewを検証用ブラウザーで表示したものです。ストア表示名は **Markdown Lens — WYSIWYG & Review**、コマンド名は **Markdown Lens** です。画像内には旧表示名が含まれます。
 
 上部の **Preview** で見たまま編集し、**MD** で元のソースへ切り替えます。編集・差分確認・戻す・確認済みを、ひとつのPreviewで行えます。変更前は各変更の「変更前・差分を見る」で開きます。
 
-文字を選ぶと書式バー、表を選ぶと行・列の操作が表示されます。検索・目次・画像の挿入・折りたたみ・スナップショットは **⋯** から開けます。書式バーは **Alt+F10** でも開き、**Esc** で閉じられます。
+Previewの上のツールバーで見出し・リスト・表・画像・リンクを追加でき、文字を選ぶと書式バー、表を選ぶと行・列の操作が表示されます。検索・目次・折りたたみ・スナップショットは **⋯** から開けます。書式バーは **Alt+F10** でも開き、**Esc** で閉じられます。
 
 ![選択した文字の近くに太字・斜体・文字色・マーカー・リンクの書式バーを表示](docs/images/contextual-selection.png)
 
@@ -22,10 +22,29 @@
 
 </details>
 
+<a id="toolbar"></a>
+## Markdownを知らなくても、ボタンで書ける
+
+Previewの上に、本文の左端にそろえた1行のツールバーがあります。ボタンにマウスを重ねると名前とショートカット（例：太字 ⌘B）を表示します。「文字の種類」で **大見出し・中見出し・小見出し・本文** を選び、箇条書き・チェックリスト・表・画像・リンクもボタンで追加できます。`#` や `[文字](URL)` を覚える必要はありません。
+
+- **表** — マス目で「4列 × 3行」のように大きさを選んで挿入。1行目は見出しの行になります。
+- **リンク** — 表示する文字と、リンク先（Webページ／この文書の見出し／ほかのファイル）を選ぶだけ。見出しやファイルは一覧から選べます。
+- **画像** — 「ファイルを選ぶ…」・ドロップ・貼り付けで挿入し、画像の説明を添えられます。ワークスペースの外の画像は文書の隣へコピーします。
+- 使わないときは **⋯ → ツールバーを表示** で隠せます。設定に保存され、すべてのPreviewに反映します。
+
+![Previewの上のツールバー。文字の種類、太字、箇条書き、表、画像、リンクなどのアイコンが本文の左端にそろって並び、番号付きリストのボタンに名前を表示](docs/images/toolbar.png)
+
+<details><summary>リンクのダイアログを見る</summary>
+
+![リンクの追加。表示する文字を入力し、リンク先にこの文書の見出しを選択](docs/images/toolbar-link.png)
+
+</details>
+
 ## できること
 
 | やりたいこと | Markdown Lensでできること |
 | --- | --- |
+| Markdownを知らずに書きたい | [ツールバーで、見出し・表・リンク・画像をボタンから追加](#toolbar) |
 | AIがどこを直したか知りたい | 本文・表・図の変更を強調。変更前もその場で確認 |
 | 読みながら直したい | WYSIWYGで直接編集し、下書きの差分を更新 |
 | 重要な言葉に色を付けたい | [文字色・マーカーを選び、文書へ保存](#colors) |
@@ -49,13 +68,13 @@
 
 ### インストール
 
-0.14.0では、編集してもMarkdownの記法（折り返し・HTML・frontmatter・数式など）を変えないようにし、Git連携・リンク確認・英語表示を追加しました。0.14.1では、表（列幅と長いセルの折りたたみ）・書式タグ・アラート・コードブロックなどの見やすさを改善し、コードブロックのコードが表示されない問題を修正しました。Marketplaceでは0.14.1を公開しています。
+0.14.0では、編集してもMarkdownの記法（折り返し・HTML・frontmatter・数式など）を変えないようにし、Git連携・リンク確認・英語表示を追加しました。0.14.1では、表（列幅と長いセルの折りたたみ）・書式タグ・アラート・コードブロックなどの見やすさを改善し、コードブロックのコードが表示されない問題を修正しました。0.15.0では、Previewの上に編集ツールバー（見出し・リスト・表・リンク・画像をボタンで追加）とリンク・画像のダイアログを加え、画面の見た目を落ち着いたものに整えました。
 
 **VS Code:** 拡張機能パネルで `@id:iam74k4.markdown-lens-review` を検索してインストールします。発行者は **iam74k4** です。
 
-**Cursor / VSIXでのインストール:** コマンドパレットで **Extensions: Install from VSIX...** を実行し、`markdown-lens-0.14.1.vsix` を選びます。更新後、古い画面が残る場合はウィンドウを再読み込みしてください。
+**Cursor / VSIXでのインストール:** コマンドパレットで **Extensions: Install from VSIX...** を実行し、`markdown-lens-0.15.0.vsix` を選びます。更新後、古い画面が残る場合はウィンドウを再読み込みしてください。
 
-Cursor向けOpen VSXは公開準備中のため、CursorではVSIXからインストールしてください。0.14.1のVSIXが手元にない場合は、以下の手順でこのリポジトリから作成できます。
+Cursor向けOpen VSXは公開準備中のため、CursorではVSIXからインストールしてください。0.15.0のVSIXが手元にない場合は、以下の手順でこのリポジトリから作成できます。
 
 <details>
 <summary>VSIXの作り方（Node.js 22.12以降）</summary>
@@ -64,7 +83,7 @@ Cursor向けOpen VSXは公開準備中のため、CursorではVSIXからイン�
 
 ```sh
 npm ci
-npm run package -- --out markdown-lens-0.14.1.vsix
+npm run package -- --out markdown-lens-0.15.0.vsix
 ```
 
 拡張を使う側にはNode.jsは不要です。
@@ -154,7 +173,7 @@ Mermaidソースを直接編集すると、図も更新されます。複雑な�
 <a id="folding"></a>
 ## 必要な見出しだけ開く
 
-見出し左の **⌄ / ›** で、子見出し・本文・表・画像・Mermaidをまとめて開閉します。**⋯** には **すべて折りたたむ / すべて展開** もあります。
+見出しにマウスを重ねると左に出る **⌄**（折りたたみ中は **›** と件数を常に表示）で、子見出し・本文・表・画像・Mermaidをまとめて開閉します。**⋯** には **すべて折りたたむ / すべて展開** もあります。
 
 ![セッション節を折りたたみ、「1件」の変更件数を表示。次の用語とエラーの節は開いたまま確認できる](docs/images/section-folding.png)
 
@@ -205,12 +224,13 @@ Previewで段落を1文字直しても、その段落の書き方は変わりま
 
 | 設定 | 既定値 | 内容 |
 | --- | --- | --- |
+| `markdownLens.toolbar` | `true` | Previewの上に編集ツールバーを表示（**⋯ → ツールバーを表示** でも切り替え） |
 | `markdownLens.initialBaseline` | `content` | 初めて読み込んだファイルの比較元。`gitHead` で最後のコミット |
 | `markdownLens.newFiles` | `unreviewed` | 監視開始後に作成されたファイルを未確認にする（`reviewed` で確認済み） |
 | `markdownLens.excludeFolders` | `node_modules` など | 監視しないフォルダー名 |
 | `markdownLens.maxFiles` | `1000` | 監視するファイル数の上限 |
 | `markdownLens.maxFileSizeKB` | `512` | 比較・編集できるファイルサイズ（128〜4096） |
-| `markdownLens.imageFolder` | `.markdown-lens-images` | 貼り付けた画像の保存先（Markdownからの相対パス） |
+| `markdownLens.imageFolder` | `.markdown-lens-images` | 貼り付けた画像と、ワークスペース外から選んだ画像の保存先（Markdownからの相対パス） |
 | `markdownLens.pollInterval` | `1500` | 表示中のプレビューがファイルを再確認する間隔（ミリ秒、`0`で無効） |
 | `markdownLens.editorDecorations` / `statusBar` | `true` | テキストエディターの表示・ステータスバーの件数 |
 | `markdownLens.validateLinks` | `true` | リンク切れの確認 |
@@ -265,6 +285,7 @@ VS Code / Cursorの拡張ホスト検証は `npm run test:host`。日本語変�
 Markdown Lens shows the changes an AI (or anyone) made to a Markdown file as inline markers on the rendered document. You can edit the document as rendered, and revert or mark each change as reviewed. The UI follows VS Code's display language: Japanese for `ja`, English otherwise.
 
 - **Review** — Open *Markdown Lens: Open Change Preview*. Each change has **Revert** and **Mark as reviewed**; tables can be reviewed per cell. Compare with snapshots or Git revisions, reset the baseline to Git HEAD, and export a Markdown change summary.
+- **Toolbar** — A slim icon toolbar above Preview, lined up with the text (each button shows its name and shortcut on hover): choose Large / Medium / Small heading or Paragraph, add lists, a table by picking its size, and links and images through dialogs (a web page, a heading in this document or another file; choose, drop or paste an image). No Markdown syntax needed; hide it from **⋯ → Show toolbar**.
 - **Edit without reformatting** — Editing a paragraph keeps its line breaks, inline HTML, front matter, GitHub alerts, footnotes, math, wiki links, list markers and table padding exactly as written.
 - **Navigate** — ⌘/Ctrl+click opens links; broken relative links, images and anchors are reported. Unreviewed changes appear in the gutter of text editors and in the status bar.
 - **Private** — Everything runs locally. No account, API key, network request or telemetry.

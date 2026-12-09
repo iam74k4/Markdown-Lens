@@ -3,6 +3,9 @@ import { navigation } from './navigation';
 import type { ReviewView } from './review-view';
 import { refreshDiagramThemes } from './diagrams';
 import { RichEditor } from './rich-editor';
+import { simpleEditing } from './simple-editing';
+import { insertDialogs, type DialogMessage } from './insert-dialogs';
+import { tooltips } from './tooltip';
 import 'prosemirror-view/style/prosemirror.css';
 import 'prosemirror-tables/style/tables.css';
 import 'prosemirror-gapcursor/style/gapcursor.css';
@@ -21,7 +24,7 @@ let state: State | undefined;
 let restored = false, restoring = false, persistedView = '';
 let bookmarkY = -1, bookmarkFolds = '', savedAnchor: ReviewView['anchor'];
 let previewY = 0, previewAnchor: ReviewView['anchor'];
-let imageUpload: { id: string; text: string; source: boolean; from: number; to: number } | undefined;
+let imageUpload: { id: string; text: string; source: boolean; from: number; to: number; done?: (result: { src?: string; error?: string }) => void } | undefined;
 
 let changesOnly = vscode.getState()?.changesOnly ?? false;
 let active = -1, pending = false, broken = false, selection = '';
@@ -34,7 +37,7 @@ let sourceComposing = false;
 let sourcePending = false;
 let sourceRenderTimer: ReturnType<typeof setTimeout> | undefined;
 let sourceCompositionTimer: ReturnType<typeof setTimeout> | undefined;
-type HostMessage = { type: 'imageSaved'; id: string; src?: string; error?: string } | { type: 'update'; state: State } | { type: 'error'; message: string } |
+type HostMessage = { type: 'imageSaved'; id: string; src?: string; error?: string } | { type: 'update'; state: State } | { type: 'error'; message: string } | DialogMessage |
   { type: 'command'; name: 'next' | 'previous' | 'reviewAll' | 'find' } | { type: 'reveal'; fragment: string } | { type: 'links'; broken: Record<string, string> } |
   { type: 'draftPreview'; text: string; baseText?: string; baselineMarkdown?: string; hunks: State['hunks']; html: string; error?: string };
 let deferredHostMessage: Extract<HostMessage, { type: 'update' | 'error' }> | undefined;
@@ -83,7 +86,7 @@ function controls() {
   $('save-state').textContent = conflict ? t('● 競合・下書きを保持') : localDraft ? t('● 編集中') : state?.dirty ? t('● 未保存') : t('保存済み');
   $('save-state').classList.toggle('dirty', localDraft || !!state?.dirty);
   document.querySelectorAll<HTMLButtonElement>('[data-revert], [data-review]').forEach(b => { b.disabled = busy || broken || conflict || editInvalid || (localDraft && !previewReady) || (!!b.dataset.review && !!state?.comparison); });
-  document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#formatting button:not([data-color-control]), #formatting select, #insert-tools button, #insert-tools select').forEach(b => { b.disabled = busy || broken || sourcePending; });
+  document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#formatting button:not([data-color-control]), #formatting select, #insert-tools button, #insert-tools select, #simple-toolbar button').forEach(b => { b.disabled = busy || broken || sourcePending; });
   document.querySelectorAll<HTMLInputElement>('input[data-task]').forEach(input => { input.disabled = busy || broken; });
   editor?.enable(!busy && !broken && (!sourcePending || sourceComposing) && !(editInvalid && sourceDraft !== undefined));
   $('conflict').hidden = !conflict;
@@ -100,7 +103,7 @@ function controls() {
   button('changes-only').setAttribute('aria-pressed', String(changesOnly));
   button('fold-all').disabled = button('unfold-all').disabled = busy || broken || !editor?.sectionCount;
   document.querySelectorAll<HTMLButtonElement>('[data-cell-action]').forEach(b => { b.disabled = busy || broken || conflict || editInvalid || composing() || (localDraft && !previewReady) || (b.dataset.cellAction === 'reviewCell' && !!state?.comparison); });
-  syncSource(); persistView(); nav.update(); contextual.update(sourceOpen);
+  syncSource(); persistView(); nav.update(); contextual.update(sourceOpen); simple.update(sourceOpen);
 }
 function move(index: number, scroll = true) {
   let blocks = changes();
@@ -139,6 +142,8 @@ function loadEditor(text: string) {
     const saved = vscode.getState();
     editor = new RichEditor($('editor'), text, changed, controls);
     editor.onLink = openLink;
+    editor.onDialog = kind => dialogs.open(kind);
+    simple.attach();
     if (saved && saved.uri === state?.uri) {
       if (Array.isArray(saved.numbering)) editor.load(text, saved.numbering);
       if (Array.isArray(saved.folds)) editor.fold(saved.folds.filter(key => typeof key === 'string'));
@@ -157,7 +162,7 @@ function showSource(open: boolean) {
   const switching = sourceOpen !== open;
   if (switching) {
     if (open) { previewY = window.scrollY; previewAnchor = editor?.bookmark(); }
-    $('link-form').hidden = $('image-form').hidden = $('raw-form').hidden = true; editor?.closeColors();
+    $('raw-form').hidden = true; dialogs.close(); editor?.closeColors();
   }
   sourceOpen = open; if (!open) renderCurrent(); controls();
   if (switching && !open) {
@@ -188,6 +193,7 @@ function receiveHostMessage(msg: HostMessage) {
   if (msg.type === 'imageSaved') {
     const upload = imageUpload; if (!upload || upload.id !== msg.id) return;
     imageUpload = undefined; controls();
+    if (upload.done) { upload.done(msg); return; }
     if (msg.error || !msg.src) { feedback(msg.error || t('画像を保存できませんでした。'), true); return; }
     if (currentText() !== upload.text || conflict || broken) { feedback(t('画像を {0} に保存しました。本文が更新されたため挿入は中止しました。', msg.src), true); return; }
     if (upload.source) {
@@ -195,6 +201,7 @@ function receiveHostMessage(msg: HostMessage) {
     } else editor?.image(msg.src, t('画像'));
     feedback(t('画像を保存して挿入しました。文書は保存で反映します。')); return;
   }
+  if ((msg.type === 'linkTargets' || msg.type === 'imagePicked') && dialogs.receive(msg)) return;
   if (msg.type === 'command') {
     if (msg.name === 'find') { button('toggle-find').click(); return; }
     if (msg.name === 'reviewAll') { if (!button('reviewed').disabled) action('reviewed'); return; }
@@ -220,14 +227,14 @@ function receiveHostMessage(msg: HostMessage) {
     return;
   }
   if (msg.type === 'error') {
-    document.querySelectorAll<HTMLDialogElement>('.table-dialog[open]').forEach(dialog => dialog.close());
+    document.querySelectorAll<HTMLDialogElement>('.table-dialog[open]').forEach(dialog => dialog.close()); dialogs.close();
     broken = true; pending = false; commit = undefined; queuedAction = undefined; resumeAction = undefined;
     feedback(msg.message, true); controls(); return;
   }
   if (msg.type !== 'update') return;
   const next: State = msg.state;
   const first = !state;
-  if (next.settings) setMathEnabled(next.settings.math);
+  if (next.settings) { setMathEnabled(next.settings.math); simple.sync(next.settings.toolbar !== false); }
   const contentChanged = next.revision !== state?.revision;
   state = next; broken = false;
   let loadFailed = false;
@@ -355,12 +362,6 @@ $('workspace').addEventListener('click', event => {
     action(resumeAction === 'review' ? 'reviewHunk' : 'revert', control.dataset.review ?? control.dataset.revert);
   }
 });
-$('link-form').addEventListener('submit', event => {
-  event.preventDefault();
-  if (editor?.link($<HTMLInputElement>('link-url').value.trim())) $('link-form').hidden = true;
-  else feedback(t('リンクは https://、http://、mailto:、#、/、./、../ で始まるURLを指定してください。'), true);
-});
-button('link-cancel').addEventListener('click', () => { $('link-form').hidden = true; editor?.view.focus(); });
 // Show a pointer over links while ⌘/Ctrl is held, as in VS Code's editor.
 for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, event => document.body.classList.toggle('link-modifier', event.metaKey || event.ctrlKey));
 window.addEventListener('blur', () => document.body.classList.remove('link-modifier'));
@@ -406,12 +407,6 @@ sourceField().addEventListener('compositionend', () => {
   sourceCompositionTimer = setTimeout(() => { sourceComposing = false; sourceChanged(true); compositionSettled(); }, 30);
 });
 $('editor').addEventListener('composition-settled', () => { if (sourceDraft === undefined) changed(); compositionSettled(); });
-$('image-form').addEventListener('submit', event => {
-  event.preventDefault();
-  if (editor?.image($<HTMLInputElement>('image-src').value.trim(), $<HTMLInputElement>('image-alt').value)) $('image-form').hidden = true;
-  else feedback(t('画像のパスを入力してください。ローカル画像をプレビューできます。'), true);
-});
-button('image-cancel').addEventListener('click', () => { $('image-form').hidden = true; editor?.view.focus(); });
 $('raw-form').addEventListener('submit', event => {
   event.preventDefault();
   if (editor?.applyRaw($<HTMLInputElement>('raw-source').value.trim())) $('raw-form').hidden = true;
@@ -435,6 +430,26 @@ function revealAnchor(fragment: string): boolean {
   return true;
 }
 const contextual = contextualUI(() => editor);
+tooltips();
+const post = (message: unknown) => vscode.postMessage(message);
+const simple = simpleEditing({ editor: () => editor, post });
+const dialogs = insertDialogs({ editor: () => editor, post, feedback, saveImage });
+const readImage = (file: File) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(',')[1]);
+  reader.onerror = () => reject(new Error(t('画像を読み込めませんでした。')));
+  reader.readAsDataURL(file);
+});
+/** Save an image dropped or pasted into the image dialog, through the same host path as a pasted image. */
+function saveImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!state || pending || imageUpload || broken) { reject(new Error(t('いまは画像を保存できません。少し待ってからもう一度お試しください。'))); return; }
+    const id = crypto.randomUUID();
+    imageUpload = { id, text: currentText(), source: false, from: 0, to: 0, done: result => result.src ? resolve(result.src) : reject(new Error(result.error || t('画像を保存できませんでした。'))) };
+    controls();
+    readImage(file).then(data => vscode.postMessage({ type: 'pasteImage', id, data }), (error: unknown) => { imageUpload = undefined; controls(); reject(error); });
+  });
+}
 const nav = navigation(() => editor, () => !!state && !pending && !imageUpload && !broken && !conflict && !editInvalid && !sourcePending && !composing(), () => {
   if (!state || pending || imageUpload || composing()) return false;
   if (sourcePending && !flushSourceDraft()) return false;
@@ -463,7 +478,7 @@ document.addEventListener('paste', async event => {
   imageUpload = { id: crypto.randomUUID(), text: currentText(), source: target.id === 'source-text', from: sourceField().selectionStart, to: sourceField().selectionEnd };
   controls(); feedback(t('画像を保存しています…'));
   try {
-    const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error(t('画像を読み込めませんでした。'))); reader.readAsDataURL(file); });
+    const data = await readImage(file);
     vscode.postMessage({ type: 'pasteImage', id: imageUpload!.id, data });
   } catch (error) { imageUpload = undefined; controls(); feedback(String(error), true); }
 }, true);

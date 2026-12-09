@@ -7,10 +7,10 @@ import { buildReview, confirmHunk, revertHunk, Review, Hunk, validateSize } from
 import { minimalEdit } from './text-edit';
 import { applyCell } from './cell-review';
 import type { ReviewView } from './review-view';
-import { savePastedImage } from './pasted-image';
+import { importImageFile, savePastedImage } from './pasted-image';
 import { PendingFiles } from './pending-files';
 import { documentText } from './document-source';
-import { applyLimits, config } from './config';
+import { applyLimits, config, excludeGlob } from './config';
 import { EditorReview } from './editor-review';
 import { checkLinks, openLink } from './link-check';
 import { chooseGitRevision, gitText } from './git';
@@ -18,15 +18,16 @@ import { reviewSummary, type SummaryInput } from './review-summary';
 import { limits } from './limits';
 import { t, dateLocale } from './i18n';
 import { shellHtml } from './shell';
+import { markdownHref } from './link-targets';
 
-const ACTIONS = ['view', 'pasteImage', 'reviewCell', 'revertCell', 'ready', 'revert', 'reviewHunk', 'reviewed', 'save', 'edit', 'draft', 'discardDraft', 'exportDraft', 'undoReview', 'snapshot', 'chooseSnapshot', 'openLink', 'hostCommand'] as const;
-type Action = { type: typeof ACTIONS[number]; revision?: string; id?: string; text?: string; baseText?: string; save?: boolean; composing?: boolean; view?: ReviewView; row?: number; column?: number; data?: string; href?: string; wiki?: string; command?: string };
+const ACTIONS = ['view', 'pasteImage', 'reviewCell', 'revertCell', 'ready', 'revert', 'reviewHunk', 'reviewed', 'save', 'edit', 'draft', 'discardDraft', 'exportDraft', 'undoReview', 'snapshot', 'chooseSnapshot', 'openLink', 'hostCommand', 'setToolbar', 'linkTargets', 'pickImage'] as const;
+type Action = { type: typeof ACTIONS[number]; revision?: string; id?: string; text?: string; baseText?: string; save?: boolean; composing?: boolean; view?: ReviewView; row?: number; column?: number; data?: string; href?: string; wiki?: string; command?: string; value?: unknown };
 interface EditResult { id: string; accepted: boolean }
 export interface State {
   view?: ReviewView; uri: string; name: string; html: string; revision: string; count: number;
   hunks: Hunk[]; baselineMarkdown: string; confirmedMarkdown: string;
   updatedAt: string; dirty: boolean; markdown: string; draft?: Draft; undoId?: string; comparison?: string; comparisonLabel?: string; editResult?: EditResult; error?: string; notice?: string;
-  settings: { math: boolean; maxBytes: number };
+  settings: { math: boolean; maxBytes: number; toolbar: boolean };
 }
 /** Shared by every review tab. */
 export interface Services {
@@ -165,7 +166,7 @@ export class ReviewPanel implements vscode.Disposable {
       updatedAt: this.baseline.updatedAt, dirty: doc.isDirty, notice: feedback,
       hunks: this.review.hunks, baselineMarkdown: this.snapshotBase?.text ?? this.baseline.text, confirmedMarkdown: this.baseline.text,
       markdown: text, draft: this.draft, editResult, undoId: this.undo?.id, comparison: this.snapshotBase?.createdAt, comparisonLabel: this.snapshotBase?.label,
-      settings: { math: config(this.uri).math, maxBytes: limits.maxBytes },
+      settings: { math: config(this.uri).math, maxBytes: limits.maxBytes, toolbar: config(this.uri).toolbar },
     };
     // A restored webview does not mount until its serializer resolves. Waiting for
     // delivery here would deadlock restoration; the UI's ready handshake resends it.
@@ -227,6 +228,35 @@ export class ReviewPanel implements vscode.Disposable {
     if (action.type === 'openLink') {
       if ((action.href !== undefined && typeof action.href !== 'string') || (action.wiki !== undefined && typeof action.wiki !== 'string') || (action.href ?? action.wiki ?? '').length > 4000) return;
       await openLink(this.uri, { href: action.href, wiki: action.wiki }, (uri, fragment) => this.services.openMarkdown(uri, fragment)).catch(error => vscode.window.showErrorMessage(errorText(error)));
+      return;
+    }
+    if (action.type === 'setToolbar') {
+      if (typeof action.value !== 'boolean') return;
+      // Write where the setting is already decided, so a workspace value is never shadowed.
+      const settings = vscode.workspace.getConfiguration('markdownLens', this.uri), info = settings.inspect<boolean>('toolbar');
+      const target = info?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : info?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      // An unwritable settings file must not break the panel; the choice still holds here until reload.
+      await settings.update('toolbar', action.value, target).then(undefined, error => vscode.window.showWarningMessage(t('ツールバーの表示を設定に保存できませんでした。{0}', errorText(error))));
+      return;
+    }
+    if (action.type === 'linkTargets') {
+      if (typeof action.id !== 'string') return;
+      const targets = await this.linkTargets().catch(error => ({ files: [], truncated: false, error: errorText(error) }));
+      void this.panel.webview.postMessage({ type: 'linkTargets', id: action.id, ...targets });
+      return;
+    }
+    if (action.type === 'pickImage') {
+      if (typeof action.id !== 'string') return;
+      const reply = (result: { src?: string; name?: string; error?: string; cancelled?: boolean }) => void this.panel.webview.postMessage({ type: 'imagePicked', id: action.id, ...result });
+      try {
+        if (this.uri.scheme !== 'file') throw new Error(t('ローカルのMarkdownファイルで画像を挿入してください。'));
+        const picked = await vscode.window.showOpenDialog({ canSelectMany: false, canSelectFolders: false, openLabel: t('この画像を挿入'),
+          defaultUri: vscode.Uri.file(dirname(this.uri.fsPath)), filters: { [t('画像')]: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'] } });
+        if (!picked?.[0]) { reply({ cancelled: true }); return; }
+        if (picked[0].scheme !== 'file') throw new Error(t('ローカルの画像ファイルを選んでください。'));
+        const src = await importImageFile(this.uri.fsPath, vscode.workspace.workspaceFolders?.map(f => f.uri.fsPath) ?? [dirname(this.uri.fsPath)], picked[0].fsPath, config(this.uri).imageFolder);
+        reply({ src, name: basename(picked[0].fsPath) });
+      } catch (error) { reply({ error: errorText(error) }); }
       return;
     }
     if (action.type === 'hostCommand') {
@@ -377,6 +407,20 @@ export class ReviewPanel implements vscode.Disposable {
       }
     });
   }
+  /** Markdown files of the workspace as links relative to this document, nearest first. */
+  private async linkTargets(): Promise<{ files: { label: string; href: string }[]; truncated: boolean }> {
+    const limit = 1000;
+    const found = await vscode.workspace.findFiles('**/*.{md,markdown,mdown}', excludeGlob(config(this.uri).excludeFolders), limit + 1);
+    const folder = dirname(this.uri.fsPath), multiRoot = (vscode.workspace.workspaceFolders?.length ?? 0) > 1;
+    const files = found.filter(file => file.scheme === this.uri.scheme && file.toString() !== this.uri.toString()).slice(0, limit).flatMap(file => {
+      const path = relative(folder, file.fsPath);
+      // Another drive has no relative path; such a link could not be followed.
+      if (isAbsolute(path)) return [];
+      const posixPath = path.split(sep).join('/');
+      return [{ label: vscode.workspace.asRelativePath(file, multiRoot), href: markdownHref(posixPath), depth: posixPath.split('/').length + (posixPath.startsWith('..') ? 100 : 0) }];
+    }).sort((a, b) => a.depth - b.depth || a.label.localeCompare(b.label));
+    return { files: files.map(({ label, href }) => ({ label, href })), truncated: found.length > limit };
+  }
   /** Snapshots and Git revisions are read-only comparisons; they never change the confirmed baseline. */
   private async chooseComparison(): Promise<void> {
     const items = await this.store.snapshots(this.uri.toString());
@@ -470,14 +514,34 @@ export class ReviewPanel implements vscode.Disposable {
       return await this.document();
     } finally {
       if (!this.disposed) this.panel.reveal(this.panel.viewColumn, true);
-      const find = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => !existing.has(tab) && !tab.isDirty && isThisFile(tab));
+      // With no tab for the file before, any clean tab for it is ours: a full tab-model refresh replaces tab objects.
+      const ours = (tab: vscode.Tab) => isThisFile(tab) && !tab.isDirty && (!hadTab || !existing.has(tab));
+      const find = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(ours);
       let temporary = find();
       // The tab model can reach the extension host after showTextDocument resolves, notably in remote
       // windows. Wait briefly for the tab we opened, but only when the file had no tab before.
       for (const deadline = Date.now() + 1000; opened && !hadTab && !temporary.length && Date.now() < deadline; temporary = find())
         await new Promise(resolve => setTimeout(resolve, 25));
       if (temporary.length) await vscode.window.tabGroups.close(temporary, true);
+      else if (opened && !hadTab && !this.disposed) this.closeLateTab(find);
     }
+  }
+  private lateTab?: vscode.Disposable;
+  /**
+   * On a slow remote window the tab can arrive seconds later; close it then, once it is clean, without
+   * delaying the save. Poll: a full tab-model refresh reaches extensions as a group change, not an opened tab.
+   */
+  private closeLateTab(find: () => vscode.Tab[]): void {
+    this.lateTab?.dispose();
+    const deadline = Date.now() + 10000;
+    const timer = setInterval(() => {
+      const late = find();
+      if (!late.length && Date.now() < deadline) return;
+      handle.dispose();
+      if (late.length) void Promise.resolve(vscode.window.tabGroups.close(late, true)).catch(() => undefined);
+    }, 100);
+    const handle = new vscode.Disposable(() => { clearInterval(timer); if (this.lateTab === handle) this.lateTab = undefined; });
+    this.lateTab = handle;
   }
   private async applyText(doc: vscode.TextDocument, text: string, eol?: 'LF' | 'CRLF'): Promise<boolean> {
     // Coordinates belong to the actual VS Code buffer, which may still contain
@@ -500,6 +564,7 @@ export class ReviewPanel implements vscode.Disposable {
     clearTimeout(this.previewTimer);
     clearTimeout(this.linkTimer);
     clearInterval(this.pollTimer);
+    this.lateTab?.dispose();
     this.services.diagnostics.delete(this.uri);
     this.disposables.splice(0).forEach(d => d.dispose());
     this.onClose();
