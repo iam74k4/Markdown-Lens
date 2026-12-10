@@ -87,7 +87,7 @@ for (const [name, configured] of targets) {
     grace = setTimeout(() => {
       stoppedAfterReport = true;
       console.log(`${name}: the editor did not exit within 60 seconds after writing its report; stopping it`);
-      stopInstance(userData);
+      stopInstance(name, userData);
     }, 60000);
   }, 2000);
   try {
@@ -109,13 +109,19 @@ for (const [name, configured] of targets) {
   if (remote && !report.remote) throw new Error(`${name}: the checks did not run in a remote extension host`);
 }
 
-/** Stop the editor processes started with this profile directory. */
-function stopInstance(profile) {
-  try {
-    if (process.platform === 'win32') {
+/** Stop the editor processes started with this profile directory. An editor already stuck in its
+    own shutdown can ignore SIGTERM, so whatever is still running a few seconds later is killed. */
+function stopInstance(name, profile) {
+  if (process.platform === 'win32') {
+    try {
       execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { stdio: 'inherit' });
-    } else {
-      execFileSync('pkill', ['-f', '--', profile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { stdio: 'inherit' });
-    }
-  } catch { /* nothing left to stop */ }
+    } catch { /* nothing left to stop */ }
+    return;
+  }
+  const signal = (...flags) => {
+    try { execFileSync('pkill', [...flags, '-f', '--', profile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { stdio: 'inherit' }); return true; }
+    catch { return false; /* nothing matched */ }
+  };
+  signal();
+  setTimeout(() => { if (signal('-KILL')) console.log(`${name}: the editor ignored the request to stop; killed it`); }, 5000);
 }
