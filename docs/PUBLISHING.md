@@ -43,16 +43,13 @@ VSIXにはビルド済みコード、PNGアイコン、README、画面例、MIT�
 
 手動アップロードの場合、チャットにPATを渡す必要はありません。管理画面上の検証エラーがあれば修正したVSIXを作り直します。
 
-## Open VSX / Cursorへの公開
+## Cursorでの利用
 
-1. [Open VSXの公開手順](https://github.com/eclipse-openvsx/openvsx/wiki/Publishing-Extensions)に従い、Eclipseアカウント・GitHub連携・Publisher Agreementへの同意を済ませます。
-2. `iam74k4` の名前空間を作成し、必要に応じて所有者の確認手続きを行います。Marketplace側の登録とは別です。
-3. Open VSXの認証を設定し、同じVSIXを `npx ovsx publish markdown-lens-0.15.0.vsix` で公開します。PAT方式なら端末／CIの `OVSX_PAT` を使い、トークンをソースやチャットに記載しません。
-4. Open VSXの掲載を確認した後、Cursorで同じ拡張IDを検索し、インストール・起動を確認します。Cursor側の検査・反映状況により、Open VSXへの公開と検索可能になる時点は一致しない場合があります。
+Open VSXには公開しません。Cursorでは、READMEの手順どおりVSIXからインストールします。
 
 ## 公開後の確認
 
-- 両エディターで発行者が `iam74k4`、表示名が「Markdown Lens — WYSIWYG & Review」、バージョンが0.15.0であること。
+- VS Code（Marketplaceから）とCursor（VSIXから）で、発行者が `iam74k4`、表示名が「Markdown Lens — WYSIWYG & Review」、バージョンが0.15.0であること。
 - Markdown LensのコマンドでPreviewを開き、Markdownソースの表示・編集・保存ができること。
 - 変更マーカー、確認／復元、表・画像・Mermaidが動作すること。
 - アイコン、READMEの画像・リンク、ライセンス・問い合わせ先がストア上でも表示されること。
@@ -62,15 +59,15 @@ VSIXにはビルド済みコード、PNGアイコン、README、画面例、MIT�
 
 ## 更新の自動化
 
-`.github/workflows/publish.yml` は、所有者がGitHubの「Actions → Publish → Run workflow」から手動で実行する公開用ワークフローです。pushでは動かず、`main` 以外から実行した場合は何も公開しません。型チェック・単体テスト・ビルドの後にVSIXを作り（SHA-256をログに記録）、同じVSIXをMarketplaceとOpen VSXへ送ります。どちらか片方だけの公開も選べます。
+`.github/workflows/publish.yml` は、所有者がGitHubの「Actions → Publish → Run workflow」から手動で実行する公開用ワークフローです。pushでは動かず、`main` 以外から実行した場合は何も公開しません。型チェック・単体テスト・ビルドの後にVSIXを作り（SHA-256をログに記録）、そのVSIXをMarketplaceへ送ります。Open VSXには公開しません。
 
 ### 初回だけ必要な設定
 
 **1. GitHubの環境（公開前の承認）**
 
-1. [Settings → Environments](https://github.com/iam74k4/Markdown-Lens/settings/environments) で **New environment** を選び、`marketplace` と `openvsx` を作ります。
-2. それぞれ **Required reviewers** に自分（`iam74k4`）を追加し、**Deployment branches and tags** を `main` に限定します。公開のたびに承認が必要になります。
-   - 状況（2026-11-11）: 環境 `marketplace` は初回の公開実行で自動作成されました。承認者は未設定です。環境 `openvsx` はまだありません。
+1. [Settings → Environments](https://github.com/iam74k4/Markdown-Lens/settings/environments) で **New environment** を選び、`marketplace` を作ります。
+2. **Required reviewers** に自分（`iam74k4`）を追加し、**Deployment branches and tags** を `main` に限定します。公開のたびに承認が必要になります。
+   - 状況（2026-11-11）: 環境 `marketplace` は初回の公開実行で自動作成されました。承認者は未設定です。
 
 **2. Visual Studio Marketplace（Trusted Publishing、PATは不要）**
 
@@ -79,18 +76,11 @@ VSIXにはビルド済みコード、PNGアイコン、README、画面例、MIT�
 3. ワークフローは `npx vsce publish --oidc --packagePath <VSIX>` を実行します。GitHubのOIDCトークン（audience `marketplace.visualstudio.com`）を最長15分有効な公開用トークンに交換し、PATへの切り替えはしません。必要な権限 `id-token: write` は公開ジョブだけに付けています。
 4. 状況（2026-11-11）: ポリシーは登録済みで、0.14.0の公開に使いました。ポリシー登録前の最初の実行は401（`The token could not be exchanged for the specified publisher`）で失敗し、何も公開されませんでした。
 
-**3. Open VSX（アクセストークン）**
-
-1. GitHubのユーザー名を入力して [Eclipseアカウント](https://accounts.eclipse.org/user/register) を作ります。open-vsx.orgへのログインと同じGitHubアカウントを使います。
-2. [open-vsx.org](https://open-vsx.org) にGitHubでログインし、[Settings → Profile](https://open-vsx.org/user-settings/profile) の **Log in with Eclipse** で連携します。**Show Publisher Agreement** を開き、最後まで読んで **Agree** を押します。
-3. [Access Tokens](https://open-vsx.org/user-settings/tokens) の **Generate New Token** でトークンを作ります（閉じると再表示されません）。
-4. GitHubの環境 `openvsx` の **Environment secrets** に、名前 `OVSX_PAT` で保存します。トークンをソースやチャットに書きません。
-5. 名前空間 `iam74k4` は、まだなければワークフローが初回の公開時に作ります。作っただけでは他の人も同じ名前空間に公開できるため、[所有権を申請](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose)して検証済みにします。検証後は、Open VSXの [Trusted publishers](https://open-vsx.org/user-settings/trusted-publishers) に登録して `ovsx publish --trusted-publishing` に切り替えると、`OVSX_PAT` を削除できます。
-
 ### 公開の実行
 
-1. [Actions → Publish](https://github.com/iam74k4/Markdown-Lens/actions/workflows/publish.yml) で **Run workflow** を選び、ブランチ `main` と公開先（Marketplace / Open VSX）を選んで実行します。
-2. 検証とVSIXの作成が終わると、環境ごとに承認を求められます。承認すると公開されます。
+1. [Actions → Publish](https://github.com/iam74k4/Markdown-Lens/actions/workflows/publish.yml) で **Run workflow** を選び、ブランチ `main` を選んで実行します。
+2. 検証とVSIXの作成が終わると、Marketplaceへ公開されます。環境 `marketplace` に承認者を設定していれば、承認してから公開されます。
+   - 状況（2026-12-09）: 0.15.0をMarketplaceに公開しました。同じ実行でOpen VSXのジョブは `OVSX_PAT` が未設定のため失敗し、Open VSXには何も公開されていません。これを受けて、Open VSXへの公開をワークフローから外しました。
 3. 公開後は「公開後の確認」を実施し、記録を更新します。
 
 公式資料: [VS Code公開手順](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)、[拡張マニフェスト](https://code.visualstudio.com/api/references/extension-manifest)、[Cursorの拡張配布](https://cursor.com/help/customization/extensions)。

@@ -375,7 +375,21 @@ footer { z-index: 10; }.toolbar { z-index: 12; }
 .contextual-ui .inline-review .change-actions button { border: 1px solid var(--line); background: var(--bg); }
 .contextual-ui .cell-review-controls { opacity: 0; }
 .contextual-ui :is(td, th):is(:hover, :focus-within, .quick-cell-target) .cell-review-controls { opacity: 1; }
-.contextual-ui .quick-table:not(.quick-table-active):not(:hover):not(:focus-within) > .quick-table-tools { display: none; }
+/* The tools keep their row while hidden, so pointing at a table neither moves it nor misplaces its overlays.
+   Like display: none, visibility keeps hidden tools out of the tab order and the accessibility tree. */
+.contextual-ui .quick-table { margin-top: 10px; }
+.contextual-ui .quick-table > .quick-table-tools { transition: opacity .12s, visibility .12s; }
+.contextual-ui .quick-table:not(.quick-table-active):not(:hover):not(:focus-within) > .quick-table-tools { visibility: hidden; opacity: 0; }
+/* Being reserved, the row must stay one line at any width: narrow windows drop the position text (still announced),
+   show 連番 and 全文 as icons, and scroll the buttons sideways when they still do not fit. */
+.contextual-ui .quick-table-tools { position: relative; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.contextual-ui .quick-table-tools > * { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .contextual-ui .quick-table-tools { gap: 4px; }
+  .contextual-ui .quick-table-group { flex: 0 0 auto; }
+  .contextual-ui .quick-table-position, .contextual-ui .quick-table-tools > .quick-table-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 480px) { .contextual-ui .quick-table-tools .quick-table-button { min-width: 26px; padding-inline: 4px; } }
 .contextual-ui .quick-table-edges { opacity: 0; }
 .contextual-ui .quick-table:is(:hover, :focus-within, .quick-table-active) .quick-table-edges { opacity: 1; }
 .contextual-ui .review-workspace.with-source { display: block; }
