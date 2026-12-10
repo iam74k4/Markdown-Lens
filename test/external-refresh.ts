@@ -25,6 +25,11 @@ export async function externalRefreshChecks(api: { open(uri: vscode.Uri): Promis
   const tracing = [
     vscode.window.tabGroups.onDidChangeTabs(e => trace.push(`${Date.now() - started}ms tabs +[${e.opened.map(name)}] -[${e.closed.map(name)}] ~[${e.changed.map(name)}]`)),
     vscode.window.tabGroups.onDidChangeTabGroups(e => trace.push(`${Date.now() - started}ms groups +${e.opened.length} -${e.closed.length} ~${e.changed.length}: ${tabs()}`)),
+    // Which document change or save a tab followed.
+    vscode.workspace.onDidOpenTextDocument(d => { if (d.uri.path.includes('/external-refresh/')) trace.push(`${Date.now() - started}ms open ${d.uri.path.split('/').pop()} v${d.version}`); }),
+    vscode.workspace.onDidChangeTextDocument(e => { if (e.document.uri.path.includes('/external-refresh/') && e.contentChanges.length) trace.push(`${Date.now() - started}ms change v${e.document.version}${e.document.isDirty ? '*' : ''}`); }),
+    vscode.workspace.onDidSaveTextDocument(d => { if (d.uri.path.includes('/external-refresh/')) trace.push(`${Date.now() - started}ms saved v${d.version}`); }),
+    vscode.window.onDidChangeVisibleTextEditors(editors => trace.push(`${Date.now() - started}ms visible [${editors.map(e => e.document.uri.path.split('/').pop())}]`)),
   ];
   try {
     const uri = vscode.Uri.file(join(folder, 'preview-only.md'));

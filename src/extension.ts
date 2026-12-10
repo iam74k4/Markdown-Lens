@@ -264,7 +264,8 @@ export class ReviewPanel implements vscode.Disposable {
       if (typeof action.command === 'string' && commands[action.command]) await vscode.commands.executeCommand(commands[action.command], this.uri);
       return;
     }
-    return this.serial(async () => {
+    const syncTabs = ['edit', 'revert', 'revertCell', 'save'].includes(action.type);
+    return this.serial(() => this.closingSyncTabs(syncTabs, async () => {
       if (action.type === 'view') {
         if (action === this.latestView) await this.store.saveView(this.uri.toString(), action.view);
         return;
@@ -405,7 +406,19 @@ export class ReviewPanel implements vscode.Disposable {
         const saved = await doc.save();
         await this.refresh(saved ? t('保存しました。') : t('保存できませんでした。エディタでファイルを確認してください。'));
       }
-    });
+    }));
+  }
+  /**
+   * Editing, reverting or saving from Preview can show the file in a text editor: the reload below opens it on purpose,
+   * and remote windows can open it while the edit is applied or saved. When the file had no text tab before the action,
+   * close the tabs for it that are there afterwards, at once or as soon as they are saved.
+   */
+  private async closingSyncTabs<T>(watch: boolean, work: () => Promise<T>): Promise<T> {
+    const tabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs)
+      .filter(tab => tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === this.uri.toString());
+    if (!watch || tabs().length) return work();
+    try { return await work(); }
+    finally { if (!this.disposed && tabs().length) this.closeLateTab(() => tabs().filter(tab => !tab.isDirty), 3000); }
   }
   /** Markdown files of the workspace as links relative to this document, nearest first. */
   private async linkTargets(): Promise<{ files: { label: string; href: string }[]; truncated: boolean }> {
@@ -531,17 +544,19 @@ export class ReviewPanel implements vscode.Disposable {
    * On a slow remote window the tab can arrive seconds later; close it then, once it is clean, without
    * delaying the save. Poll: a full tab-model refresh reaches extensions as a group change, not an opened tab.
    */
-  private closeLateTab(find: () => vscode.Tab[]): void {
+  private closeLateTab(find: () => vscode.Tab[], duration = 10000): void {
     this.lateTab?.dispose();
-    const deadline = Date.now() + 10000;
-    const timer = setInterval(() => {
+    const deadline = Date.now() + duration;
+    const check = () => {
       const late = find();
       if (!late.length && Date.now() < deadline) return;
       handle.dispose();
       if (late.length) void Promise.resolve(vscode.window.tabGroups.close(late, true)).catch(() => undefined);
-    }, 100);
+    };
+    const timer = setInterval(check, 100);
     const handle = new vscode.Disposable(() => { clearInterval(timer); if (this.lateTab === handle) this.lateTab = undefined; });
     this.lateTab = handle;
+    check();
   }
   private async applyText(doc: vscode.TextDocument, text: string, eol?: 'LF' | 'CRLF'): Promise<boolean> {
     // Coordinates belong to the actual VS Code buffer, which may still contain
