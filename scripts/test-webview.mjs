@@ -536,6 +536,9 @@ try {
   await send(edge, { type: 'update', state: state(reviewTable, reviewTable.replace('| 2 | 3 |', '| 2 | 30 |'), { settings: off }) });
   const changedTable = edge.locator('.quick-table.inline-changed-block');
   await expect(changedTable).toBeVisible();
+  // Its change card sits right above the row kept for the table's tools, with no margin of its own in between.
+  expect(await changedTable.evaluate(frame => frame.querySelector('.tableWrapper').getBoundingClientRect().top - frame.previousElementSibling.getBoundingClientRect().bottom
+    - frame.querySelector('.quick-table-tools').getBoundingClientRect().height)).toBeLessThan(5);
   const changeBar = () => changedTable.evaluate(frame => {
     const bar = getComputedStyle(frame, '::after'), box = frame.getBoundingClientRect(), table = frame.querySelector('.tableWrapper').getBoundingClientRect();
     return { top: Math.abs(Math.round(box.top + parseFloat(bar.top) - table.top)), height: Math.abs(Math.round(parseFloat(bar.height) - table.height)), border: getComputedStyle(frame).borderLeftColor };
@@ -568,6 +571,22 @@ try {
   await expect(edge.locator('.inline-review.active + *')).toContainText('edited');
   view = await shown();
   expect(view.top).toBeGreaterThan(view.header); expect(view.bottom).toBeLessThan(view.bar);
+  // Every changed block shows its bar in the same column: framed blocks colour their own edge, quotes and alerts keep theirs.
+  const framed = 'Para a.\n\n> quote a\n\n> [!WARNING]\n> warn a\n\n```js\nconst a = 1;\n```\n\n$$\nx^2\n$$\n\n<div>html a</div>\n';
+  const framedAfter = framed.replace('Para a.', 'Para b.').replace('quote a', 'quote b').replace('warn a', 'warn b').replace('const a = 1;', 'const a = 2;').replace('x^2', 'y^2').replace('html a', 'html b');
+  await load(framed);
+  await send(edge, { type: 'update', state: state(framed, framedAfter, { settings: off }) });
+  await expect(edge.locator('.inline-changed-block')).toHaveCount(6);
+  const changeBars = await edge.evaluate(() => [...document.querySelectorAll('.inline-changed-block')].map(block => {
+    const style = getComputedStyle(block), after = getComputedStyle(block, '::after'), box = block.getBoundingClientRect();
+    const own = after.content === 'none' || after.content === 'normal';
+    return { x: Math.round(own ? box.left : box.left + parseFloat(style.borderLeftWidth) + parseFloat(after.left)), color: own ? style.borderLeftColor : after.backgroundColor, edge: style.borderLeftColor };
+  }));
+  expect(changeBars[0].color).not.toBe('rgba(0, 0, 0, 0)');
+  expect(changeBars.map(bar => [bar.x, bar.color])).toEqual(changeBars.map(() => [changeBars[0].x, changeBars[0].color]));
+  expect(changeBars[2].edge).toBe('rgb(210, 153, 34)');
+  // The header row of a changed code block still reaches the frame's edge.
+  expect(await edge.locator('.rich-code.inline-changed-block').evaluate(frame => Math.round(frame.querySelector('.code-tools').getBoundingClientRect().left - frame.getBoundingClientRect().left))).toBe(2);
   expect(edgeErrors).toEqual([]);
   await edge.close();
 
