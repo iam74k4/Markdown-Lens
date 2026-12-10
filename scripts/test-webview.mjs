@@ -521,6 +521,15 @@ try {
   expect(await tableTop()).toBe(restingTop);
   expect(await moreOffset()).toBe(restingOffset);
   expect((await edge.getByText('After.').boundingBox()).y).toBe(restingAfter);
+  // The reserved row stays one line in a narrow window, instead of leaving a tall empty band above every table.
+  const wideRow = (await tableTools.boundingBox()).height;
+  await edge.setViewportSize({ width: 420, height: 800 }); await edge.mouse.move(5, 5);
+  await expect.poll(async () => (await tableTools.boundingBox()).height).toBe(wideRow);
+  const narrowTop = await tableTop();
+  await edge.locator('.quick-table th').first().hover();
+  await expect(tableTools).toBeVisible();
+  expect(await tableTop()).toBe(narrowTop);
+  await expect(tableTools.getByRole('button', { name: '長いセルをすべて展開' })).toBeAttached();
   expect(edgeErrors).toEqual([]);
   await edge.close();
 
