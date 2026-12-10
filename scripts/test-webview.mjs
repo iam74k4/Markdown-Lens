@@ -508,6 +508,19 @@ try {
   await expect(edge.locator('#link-text-help')).toBeVisible();
   await edge.locator('#link-url').fill('https://example.com'); await edge.locator('#link-apply').click();
   await expect.poll(edgeDraft).toBe('[see **bold** here](https://example.com)\n');
+  // Pointing at a table shows its tools without moving it, so overlays such as "show more" stay on their cell.
+  await load(`Before.\n\n| a | b |\n| --- | --- |\n| 1 | ${Array.from({ length: 8 }, (_, i) => `line ${i + 1}`).join('<br>')} |\n| 2 | 3 |\n\nAfter.\n`);
+  const tableTools = edge.locator('.quick-table-tools'), more = edge.locator('.quick-table-more-button');
+  const tableTop = async () => (await edge.locator('.quick-table table').boundingBox()).y;
+  const moreOffset = async () => (await edge.locator('.quick-table td').nth(1).boundingBox()).y - (await more.boundingBox()).y;
+  await edge.mouse.move(5, 5);
+  await expect(tableTools).toBeHidden(); await expect(more).toBeVisible();
+  const restingTop = await tableTop(), restingOffset = await moreOffset(), restingAfter = (await edge.getByText('After.').boundingBox()).y;
+  await edge.locator('.quick-table th').first().hover();
+  await expect(tableTools).toBeVisible();
+  expect(await tableTop()).toBe(restingTop);
+  expect(await moreOffset()).toBe(restingOffset);
+  expect((await edge.getByText('After.').boundingBox()).y).toBe(restingAfter);
   expect(edgeErrors).toEqual([]);
   await edge.close();
 
