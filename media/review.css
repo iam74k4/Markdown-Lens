@@ -250,6 +250,9 @@ body.vscode-high-contrast ins, body.vscode-high-contrast del, body.vscode-high-c
 .inline-insert { background: var(--ins-bg); color: var(--ins-fg); border-bottom: 1px solid var(--green); border-radius: 2px; box-decoration-break: clone; }
 .document :is(mark, .md-text-color, span[style^="color:"]) :is(.inline-insert, ins) { background: transparent; color: inherit; border-bottom: 2px solid var(--green); }
 .inline-changed-block { border-left: 2px solid var(--green); padding-left: 12px; }
+/* A changed table's bar runs beside the table alone, not beside the rows kept for its tools above and below. */
+.quick-table.inline-changed-block { border-left-color: transparent; }
+.quick-table.inline-changed-block::after { content: ''; position: absolute; left: -2px; top: var(--table-top, 0); width: 2px; height: var(--table-height, 100%); background: var(--green); pointer-events: none; }
 .inline-review.change { margin: 20px 0 3px; padding: 3px 10px; border-left-color: var(--line); background: var(--vscode-textCodeBlock-background, #8881); font: 11px/1.6 var(--vscode-font-family, system-ui); white-space: normal; user-select: text; }
 .inline-review.active { border-left-color: var(--focus); }
 .inline-review-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); }

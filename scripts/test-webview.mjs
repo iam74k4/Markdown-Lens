@@ -530,6 +530,44 @@ try {
   await expect(tableTools).toBeVisible();
   expect(await tableTop()).toBe(narrowTop);
   await expect(tableTools.getByRole('button', { name: '長いセルをすべて展開' })).toBeAttached();
+  // A changed table's bar runs beside the table alone, not beside the empty rows kept for its tools, and grows with it.
+  const reviewTable = `Before.\n\n| a | b |\n| --- | --- |\n| 1 | ${Array.from({ length: 8 }, (_, i) => `line ${i + 1}`).join('<br>')} |\n| 2 | 3 |\n\nAfter.\n`;
+  await load(reviewTable);
+  await send(edge, { type: 'update', state: state(reviewTable, reviewTable.replace('| 2 | 3 |', '| 2 | 30 |'), { settings: off }) });
+  const changedTable = edge.locator('.quick-table.inline-changed-block');
+  await expect(changedTable).toBeVisible();
+  const changeBar = () => changedTable.evaluate(frame => {
+    const bar = getComputedStyle(frame, '::after'), box = frame.getBoundingClientRect(), table = frame.querySelector('.tableWrapper').getBoundingClientRect();
+    return { top: Math.abs(Math.round(box.top + parseFloat(bar.top) - table.top)), height: Math.abs(Math.round(parseFloat(bar.height) - table.height)), border: getComputedStyle(frame).borderLeftColor };
+  });
+  const besideTable = { top: 0, height: 0, border: 'rgba(0, 0, 0, 0)' };
+  await expect.poll(changeBar).toEqual(besideTable);
+  await changedTable.locator('th').first().hover();
+  await changedTable.getByRole('button', { name: '長いセルをすべて展開' }).click();
+  await expect.poll(changeBar).toEqual(besideTable);
+  // Moving to a change centres it with what it changed; one taller than the room starts just below the header, not under the review bar.
+  const filler = Array.from({ length: 12 }, (_, i) => `Filler paragraph ${i + 1}.`).join('\n\n');
+  const code = word => '```\n' + Array.from({ length: 60 }, (_, i) => `${word} ${i + 1}`).join('\n') + '\n```';
+  const navBefore = `Intro.\n\n${filler}\n\nShort change.\n\n${filler}\n\n${code('old')}\n\n${filler}\n`;
+  await load(navBefore); await edge.emulateMedia({ reducedMotion: 'reduce' });
+  await send(edge, { type: 'update', state: state(navBefore, navBefore.replace('Short change.', 'Short change, edited.').replace(code('old'), code('new')), { settings: off }) });
+  await expect(edge.locator('.inline-review')).toHaveCount(2);
+  const shown = () => edge.evaluate(() => {
+    const card = document.querySelector('.inline-review.active'); let last = card;
+    while (last.nextElementSibling?.classList.contains('inline-changed-block')) last = last.nextElementSibling;
+    return { top: card.getBoundingClientRect().top, bottom: last.getBoundingClientRect().bottom,
+      header: document.querySelector('header').getBoundingClientRect().bottom, bar: document.querySelector('#review-actions').getBoundingClientRect().top };
+  });
+  // The first change starts selected, so "next" goes to the tall code block and then wraps to the short paragraph.
+  await edge.locator('#next').click();
+  await expect(edge.locator('.inline-review.active + *')).toContainText('new 1');
+  let view = await shown();
+  expect(view.bottom - view.top).toBeGreaterThan(view.bar - view.header);
+  expect(Math.round(view.top - view.header)).toBe(12);
+  await edge.locator('#next').click();
+  await expect(edge.locator('.inline-review.active + *')).toContainText('edited');
+  view = await shown();
+  expect(view.top).toBeGreaterThan(view.header); expect(view.bottom).toBeLessThan(view.bar);
   expect(edgeErrors).toEqual([]);
   await edge.close();
 

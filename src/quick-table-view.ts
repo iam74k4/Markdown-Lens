@@ -60,7 +60,7 @@ export class QuickTableView implements NodeView {
     this.more.className = 'quick-table-more'; this.more.contentEditable = 'false';
     this.dom.append(this.tools, this.inner.dom, edges, this.more);
     this.view.dom.addEventListener('table-tools-update', this.refresh);
-    this.resize.observe(this.inner.table);
+    this.resize.observe(this.inner.table); this.resize.observe(this.tools);
     queueMicrotask(this.refresh);
     this.measure();
   }
@@ -101,9 +101,12 @@ export class QuickTableView implements NodeView {
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
       if (this.disposed) return;
+      // Where the table sits between the tool rows, so a change bar can run beside the table alone.
+      const base = this.dom.getBoundingClientRect(), table = this.inner.dom.getBoundingClientRect();
+      this.dom.style.setProperty('--table-top', `${table.top - base.top - this.dom.clientTop}px`);
+      this.dom.style.setProperty('--table-height', `${table.height}px`);
       const buttons: HTMLButtonElement[] = [];
       if (!this.dom.classList.contains('cells-expanded')) {
-        const base = this.dom.getBoundingClientRect();
         for (const cell of this.inner.table.querySelectorAll<HTMLElement>('td')) {
           const body = cell.firstElementChild as HTMLElement | null;
           if (!body || body.scrollHeight <= body.clientHeight + 1) continue;
