@@ -114,8 +114,21 @@ function move(index: number, scroll = true) {
   if (scroll) {
     editor?.revealChange(selection);
     blocks = changes(); blocks.forEach((b, i) => b.classList.toggle('active', i === active));
-    blocks[active].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' }); blocks[active].focus({ preventScroll: true }); }
+    reveal(blocks[active], matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'); blocks[active].focus({ preventScroll: true }); }
   controls();
+}
+/** Centres a change card with the blocks it changed between the header and the review bar;
+    a change taller than that room starts just below the header, so its top is never pushed under the bar. */
+function reveal(card: HTMLElement, behavior: ScrollBehavior) {
+  if (!card.getClientRects().length) return;
+  let last: Element = card;
+  while (last.nextElementSibling?.classList.contains('inline-changed-block')) last = last.nextElementSibling;
+  const top = card.getBoundingClientRect().top, height = last.getBoundingClientRect().bottom - top;
+  const above = Math.max(0, document.querySelector('header')?.getBoundingClientRect().bottom ?? 0);
+  const bar = $('review-actions'), barTop = bar.getBoundingClientRect().top;
+  const below = !bar.hidden && getComputedStyle(bar).position === 'fixed' && barTop > above ? barTop : innerHeight;
+  const gap = 12, room = below - above - 2 * gap;
+  window.scrollBy({ top: top - (height <= room ? above + (below - above - height) / 2 : above + gap), behavior });
 }
 function changed() {
   if (!editor || !state) return;

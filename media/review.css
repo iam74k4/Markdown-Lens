@@ -250,6 +250,17 @@ body.vscode-high-contrast ins, body.vscode-high-contrast del, body.vscode-high-c
 .inline-insert { background: var(--ins-bg); color: var(--ins-fg); border-bottom: 1px solid var(--green); border-radius: 2px; box-decoration-break: clone; }
 .document :is(mark, .md-text-color, span[style^="color:"]) :is(.inline-insert, ins) { background: transparent; color: inherit; border-bottom: 2px solid var(--green); }
 .inline-changed-block { border-left: 2px solid var(--green); padding-left: 12px; }
+/* A changed table's bar runs beside the table alone, not beside the rows kept for its tools above and below. */
+.quick-table.inline-changed-block { border-left-color: transparent; }
+.quick-table.inline-changed-block::after { content: ''; position: absolute; left: -2px; top: var(--table-top, 0); width: 2px; height: var(--table-height, 100%); background: var(--green); pointer-events: none; }
+/* Framed blocks (code, diagrams, math, HTML) show the change as their own left edge, where other blocks draw their bar;
+   their contents stay where they are instead of moving in from the frame. */
+:is(.rich-code, .raw-block-view).inline-changed-block { border-left: 2px solid var(--green); }
+.rich-code.inline-changed-block, .raw-block-view.inline-changed-block:not(.raw-comment) { padding-left: 0; }
+/* A quote keeps its own edge, an alert's colour included; the bar stands outside it, as it does beside a table. */
+.document blockquote.inline-changed-block { position: relative; margin-left: 14px; }
+.document blockquote.inline-changed-block::after { content: ''; position: absolute; top: 0; bottom: 0; left: -16px; width: 2px; background: var(--green); pointer-events: none; }
+.ProseMirror blockquote.inline-changed-block:has(> p:first-child > [data-alert])::after { left: -17px; }
 .inline-review.change { margin: 20px 0 3px; padding: 3px 10px; border-left-color: var(--line); background: var(--vscode-textCodeBlock-background, #8881); font: 11px/1.6 var(--vscode-font-family, system-ui); white-space: normal; user-select: text; }
 .inline-review.active { border-left-color: var(--focus); }
 .inline-review-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); }
@@ -378,6 +389,11 @@ footer { z-index: 10; }.toolbar { z-index: 12; }
 /* The tools keep their row while hidden, so pointing at a table neither moves it nor misplaces its overlays.
    Like display: none, visibility keeps hidden tools out of the tab order and the accessibility tree. */
 .contextual-ui .quick-table { margin-top: 10px; }
+/* A change card already separates a changed table from what comes before it, and a compact row keeps the card near the table. */
+.contextual-ui .inline-review + .quick-table { margin-top: 0; }
+.contextual-ui .quick-table-tools { padding: 2px 0; }
+.contextual-ui .quick-table-group { padding: 1px; }
+.contextual-ui .quick-table-tools .quick-table-button { height: 26px; }
 .contextual-ui .quick-table > .quick-table-tools { transition: opacity .12s, visibility .12s; }
 .contextual-ui .quick-table:not(.quick-table-active):not(:hover):not(:focus-within) > .quick-table-tools { visibility: hidden; opacity: 0; }
 /* Being reserved, the row must stay one line at any width: narrow windows drop the position text (still announced),

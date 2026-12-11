@@ -530,6 +530,63 @@ try {
   await expect(tableTools).toBeVisible();
   expect(await tableTop()).toBe(narrowTop);
   await expect(tableTools.getByRole('button', { name: '長いセルをすべて展開' })).toBeAttached();
+  // A changed table's bar runs beside the table alone, not beside the empty rows kept for its tools, and grows with it.
+  const reviewTable = `Before.\n\n| a | b |\n| --- | --- |\n| 1 | ${Array.from({ length: 8 }, (_, i) => `line ${i + 1}`).join('<br>')} |\n| 2 | 3 |\n\nAfter.\n`;
+  await load(reviewTable);
+  await send(edge, { type: 'update', state: state(reviewTable, reviewTable.replace('| 2 | 3 |', '| 2 | 30 |'), { settings: off }) });
+  const changedTable = edge.locator('.quick-table.inline-changed-block');
+  await expect(changedTable).toBeVisible();
+  // Its change card sits right above the row kept for the table's tools, with no margin of its own in between.
+  expect(await changedTable.evaluate(frame => frame.querySelector('.tableWrapper').getBoundingClientRect().top - frame.previousElementSibling.getBoundingClientRect().bottom
+    - frame.querySelector('.quick-table-tools').getBoundingClientRect().height)).toBeLessThan(5);
+  const changeBar = () => changedTable.evaluate(frame => {
+    const bar = getComputedStyle(frame, '::after'), box = frame.getBoundingClientRect(), table = frame.querySelector('.tableWrapper').getBoundingClientRect();
+    return { top: Math.abs(Math.round(box.top + parseFloat(bar.top) - table.top)), height: Math.abs(Math.round(parseFloat(bar.height) - table.height)), border: getComputedStyle(frame).borderLeftColor };
+  });
+  const besideTable = { top: 0, height: 0, border: 'rgba(0, 0, 0, 0)' };
+  await expect.poll(changeBar).toEqual(besideTable);
+  await changedTable.locator('th').first().hover();
+  await changedTable.getByRole('button', { name: '長いセルをすべて展開' }).click();
+  await expect.poll(changeBar).toEqual(besideTable);
+  // Moving to a change centres it with what it changed; one taller than the room starts just below the header, not under the review bar.
+  const filler = Array.from({ length: 12 }, (_, i) => `Filler paragraph ${i + 1}.`).join('\n\n');
+  const code = word => '```\n' + Array.from({ length: 60 }, (_, i) => `${word} ${i + 1}`).join('\n') + '\n```';
+  const navBefore = `Intro.\n\n${filler}\n\nShort change.\n\n${filler}\n\n${code('old')}\n\n${filler}\n`;
+  await load(navBefore); await edge.emulateMedia({ reducedMotion: 'reduce' });
+  await send(edge, { type: 'update', state: state(navBefore, navBefore.replace('Short change.', 'Short change, edited.').replace(code('old'), code('new')), { settings: off }) });
+  await expect(edge.locator('.inline-review')).toHaveCount(2);
+  const shown = () => edge.evaluate(() => {
+    const card = document.querySelector('.inline-review.active'); let last = card;
+    while (last.nextElementSibling?.classList.contains('inline-changed-block')) last = last.nextElementSibling;
+    return { top: card.getBoundingClientRect().top, bottom: last.getBoundingClientRect().bottom,
+      header: document.querySelector('header').getBoundingClientRect().bottom, bar: document.querySelector('#review-actions').getBoundingClientRect().top };
+  });
+  // The first change starts selected, so "next" goes to the tall code block and then wraps to the short paragraph.
+  await edge.locator('#next').click();
+  await expect(edge.locator('.inline-review.active + *')).toContainText('new 1');
+  let view = await shown();
+  expect(view.bottom - view.top).toBeGreaterThan(view.bar - view.header);
+  expect(Math.round(view.top - view.header)).toBe(12);
+  await edge.locator('#next').click();
+  await expect(edge.locator('.inline-review.active + *')).toContainText('edited');
+  view = await shown();
+  expect(view.top).toBeGreaterThan(view.header); expect(view.bottom).toBeLessThan(view.bar);
+  // Every changed block shows its bar in the same column: framed blocks colour their own edge, quotes and alerts keep theirs.
+  const framed = 'Para a.\n\n> quote a\n\n> [!WARNING]\n> warn a\n\n```js\nconst a = 1;\n```\n\n$$\nx^2\n$$\n\n<div>html a</div>\n';
+  const framedAfter = framed.replace('Para a.', 'Para b.').replace('quote a', 'quote b').replace('warn a', 'warn b').replace('const a = 1;', 'const a = 2;').replace('x^2', 'y^2').replace('html a', 'html b');
+  await load(framed);
+  await send(edge, { type: 'update', state: state(framed, framedAfter, { settings: off }) });
+  await expect(edge.locator('.inline-changed-block')).toHaveCount(6);
+  const changeBars = await edge.evaluate(() => [...document.querySelectorAll('.inline-changed-block')].map(block => {
+    const style = getComputedStyle(block), after = getComputedStyle(block, '::after'), box = block.getBoundingClientRect();
+    const own = after.content === 'none' || after.content === 'normal';
+    return { x: Math.round(own ? box.left : box.left + parseFloat(style.borderLeftWidth) + parseFloat(after.left)), color: own ? style.borderLeftColor : after.backgroundColor, edge: style.borderLeftColor };
+  }));
+  expect(changeBars[0].color).not.toBe('rgba(0, 0, 0, 0)');
+  expect(changeBars.map(bar => [bar.x, bar.color])).toEqual(changeBars.map(() => [changeBars[0].x, changeBars[0].color]));
+  expect(changeBars[2].edge).toBe('rgb(210, 153, 34)');
+  // The header row of a changed code block still reaches the frame's edge.
+  expect(await edge.locator('.rich-code.inline-changed-block').evaluate(frame => Math.round(frame.querySelector('.code-tools').getBoundingClientRect().left - frame.getBoundingClientRect().left))).toBe(2);
   expect(edgeErrors).toEqual([]);
   await edge.close();
 
