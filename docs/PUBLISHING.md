@@ -8,13 +8,15 @@
 | 発行者ID | iam74k4 |
 | パッケージ名 | markdown-lens-review |
 | 拡張ID | iam74k4.markdown-lens-review |
-| リリース対象 | 0.15.0 |
+| リリース対象 | 0.15.1 |
 | ライセンス | MIT |
 | アイコン | media/icon.png（256 × 256、原稿はicon.svg） |
 | リポジトリ | https://github.com/iam74k4/Markdown-Lens |
 | 問い合わせ | https://github.com/iam74k4/Markdown-Lens/issues |
 
-掲載本文はREADME.md、更新履歴はCHANGELOG.mdを使用します。表示名は「Markdown Lens — WYSIWYG & Review」、パッケージ名は `markdown-lens-review` です。旧候補 `markdown-review` はMarketplaceで名前の重複により拒否されたため使用しません。MarketplaceとOpen VSXで同じIDを使用します。
+掲載本文はREADME.md、更新履歴はCHANGELOG.mdを使用します。表示名は「Markdown Lens — WYSIWYG & Review」、パッケージ名は `markdown-lens-review` です。旧候補 `markdown-review` はMarketplaceで名前の重複により拒否されたため使用しません。Open VSXには公開しません。
+
+0.15.1は、マウスを重ねたときに表と本文がずれる問題、変更の緑の線が表の上下の空きにまで伸びたり、コードブロック・図・数式・HTML・引用・アラートに出なかったりする問題、「次の変更」で長い変更の先頭が隠れる問題、Remote - SSHなどで編集・保存後にMarkdownのタブが残る問題の修正です。表の上の操作ボタンの行も細くしました。
 
 0.15.0は、Previewの上の編集ツールバー（見出し・リスト・表・リンク・画像をボタンで追加し、⋯ から隠せる）、リンク・画像のダイアログ、表の大きさを選ぶマス目、落ち着いた見た目への刷新です。設定 `markdownLens.toolbar`（既定はオン）を追加しました。
 
@@ -28,7 +30,7 @@
 npm ci
 npm run check
 npm test
-npm run package -- --out markdown-lens-0.15.0.vsix
+npm run package -- --out markdown-lens-0.15.1.vsix
 ```
 
 VSIXにはビルド済みコード、PNGアイコン、README、画面例、MITライセンス、依存ライブラリのライセンス表記を含めます。テスト用文書・検証ログ・node_modulesは含めません。パッケージ内容は `npx vsce ls --no-dependencies` で確認できます。
@@ -38,7 +40,7 @@ VSIXにはビルド済みコード、PNGアイコン、README、画面例、MIT�
 1. [パブリッシャー管理](https://marketplace.visualstudio.com/manage)へMicrosoftアカウントでログイン。
 2. 発行者名・IDを `iam74k4` として登録。作成ボタンは出版契約への同意を兼ねるため、アカウント所有者が契約を確認してから実行します。
 3. 発行者の管理画面から「New extension」→「Visual Studio Code」を選択。
-4. `markdown-lens-0.15.0.vsix` をアップロードし、名称、発行者、アイコン、README、ライセンスを確認して公開。
+4. `markdown-lens-0.15.1.vsix` をアップロードし、名称、発行者、アイコン、README、ライセンスを確認して公開。
 5. 処理完了後に掲載ページを確認し、VS Codeで `@id:iam74k4.markdown-lens-review` を検索してインストール。
 
 手動アップロードの場合、チャットにPATを渡す必要はありません。管理画面上の検証エラーがあれば修正したVSIXを作り直します。
@@ -49,7 +51,7 @@ Open VSXには公開しません。Cursorでは、READMEの手順どおりVSIX�
 
 ## 公開後の確認
 
-- VS Code（Marketplaceから）とCursor（VSIXから）で、発行者が `iam74k4`、表示名が「Markdown Lens — WYSIWYG & Review」、バージョンが0.15.0であること。
+- VS Code（Marketplaceから）とCursor（VSIXから）で、発行者が `iam74k4`、表示名が「Markdown Lens — WYSIWYG & Review」、バージョンが0.15.1であること。
 - Markdown LensのコマンドでPreviewを開き、Markdownソースの表示・編集・保存ができること。
 - 変更マーカー、確認／復元、表・画像・Mermaidが動作すること。
 - アイコン、READMEの画像・リンク、ライセンス・問い合わせ先がストア上でも表示されること。
