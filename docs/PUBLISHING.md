@@ -27,7 +27,7 @@
 ## 版とタグの決まり（全リポジトリ共通）
 
 - 版は `X.Y.Z`。Marketplaceに公開するときだけ上げ、`package.json`・`package-lock.json`・`CHANGELOG.md` の先頭の見出しをそろえます（`scripts/version.sh files` で確認）。
-- 公開するときに、同じ番号のタグ `vX.Y.Z` を `main` の先頭に1回だけ打ちます。連番だけで、打ち直しも付け替えもしません。
+- `develop` を `main` へマージすると、同じ番号のタグ `vX.Y.Z` が1回だけ打たれ、公開されます。連番だけで、打ち直しも付け替えもしません。
 - 決まりは `scripts/version.sh`（全リポジトリで同じ中身）が守ります。このリポジトリの設定は `scripts/version.conf` です。0.4〜0.15.0はタグを打たずに公開したため、連番は0.15.0から数えます。
 
 ## 配布物の作成
@@ -67,15 +67,15 @@ Open VSXには公開しません。Cursorでは、READMEの手順どおりVSIX�
 
 ## 更新の自動化
 
-`.github/workflows/publish.yml` は、所有者が `main` に打った版のタグ（`scripts/version.sh tag`）で動く公開用ワークフローです。ブランチへのpushでは動きません。最初に、タグが連番か、`main` にあるか、`package.json` とCHANGELOGに合うかを確かめ、違えば何も公開せずに止まります。型チェック・単体テスト・ビルドの後にVSIXを作り（SHA-256をログに記録）、そのVSIXをMarketplaceへ送ります。Open VSXには公開しません。
+`develop` から `main` へのプルリクエストをマージすると、`.github/workflows/auto-release.yml` が版のタグを打ち、公開用の `.github/workflows/publish.yml` を `main` から始めます。最初に、タグが連番か、`main` にあるか、`package.json` とCHANGELOGに合うかを確かめ、違えば何も公開せずに止まります。型チェック・単体テスト・ビルドの後にVSIXを作り（SHA-256をログに記録）、そのVSIXをMarketplaceへ送り、同じVSIXを付けたGitHub Releaseを作ります。Open VSXには公開しません。
 
 ### 初回だけ必要な設定
 
 **1. GitHubの環境（公開前の承認）**
 
 1. [Settings → Environments](https://github.com/iam74k4/Tool-MarkdownLens/settings/environments) で **New environment** を選び、`marketplace` を作ります。
-2. **Required reviewers** に自分（`iam74k4`）を追加し、**Deployment branches and tags** で**タグの `v*`** だけを許可します。公開のたびに承認が必要になります。
-   - 先に [Rulesets](https://github.com/iam74k4/Tool-MarkdownLens/settings/rules) で `v*` のタグを守ります（付け替えと削除を禁止し、作成をRepository adminだけにする）。タグは作業ブランチのコミットにも打てるためです。
+2. **Required reviewers** に自分（`iam74k4`）を追加し、**Deployment branches and tags** で**ブランチの `main`** だけを許可します（タグは作業ブランチのコミットにも打てるので、足しません）。公開のたびに承認が必要になります。
+   - [Rulesets](https://github.com/iam74k4/Tool-MarkdownLens/settings/rules) で `v*` のタグの付け替えと削除を禁止します。作成は禁止しません（`auto-release.yml` が打てなくなるため）。
    - 状況（2026-11-11）: 環境 `marketplace` は初回の公開実行で自動作成されました。承認者は未設定です。
 
 **2. Visual Studio Marketplace（Trusted Publishing、PATは不要）**
@@ -87,10 +87,10 @@ Open VSXには公開しません。Cursorでは、READMEの手順どおりVSIX�
 
 ### 公開の実行
 
-1. `main` に出す中身を入れたら、`scripts/version.sh check` で確かめ、`scripts/version.sh tag` でタグを打ちます。[Actions → Publish](https://github.com/iam74k4/Tool-MarkdownLens/actions/workflows/publish.yml) が動き始めます。
+1. `develop` から `main` へのプルリクエストを「Create a merge commit」でマージします。出る版は、プルリクエストの `version` のチェックに表示されます。[Actions → Publish](https://github.com/iam74k4/Tool-MarkdownLens/actions/workflows/publish.yml) が動き始めます。
 2. 検証とVSIXの作成が終わると、Marketplaceへ公開されます。環境 `marketplace` に承認者を設定していれば、承認してから公開されます。
    - 状況（2026-12-09）: 0.15.0をMarketplaceに公開しました。同じ実行でOpen VSXのジョブは `OVSX_PAT` が未設定のため失敗し、Open VSXには何も公開されていません。これを受けて、Open VSXへの公開をワークフローから外しました。
-3. 公開後は「公開後の確認」を実施し、記録を更新します。そのタグにGitHub Releaseを作り、`package.json` とCHANGELOGの版を次に上げておきます。
+3. 公開後は「公開後の確認」を実施し、記録を更新します。`develop` の `package.json` とCHANGELOGの版を次に上げておきます。
 4. 途中で失敗したときは、タグを打ち直さず、失敗した実行をやり直します（Re-run failed jobs）。中身を直すときは、版を1つ上げて新しいタグで出します。
 
 公式資料: [VS Code公開手順](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)、[拡張マニフェスト](https://code.visualstudio.com/api/references/extension-manifest)、[Cursorの拡張配布](https://cursor.com/help/customization/extensions)。

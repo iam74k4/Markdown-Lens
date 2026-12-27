@@ -141,7 +141,7 @@ jobs:
           node-version: '22'
           cache: npm
       # Normally about a minute. It has hung until the job limit, so stop it early instead of using up runner time.
-      - uses: Vampire/setup-wsl@v6
+      - uses: Vampire/setup-wsl@887f39deb6c0976365e546926fe66f41b77d65ff # v6.1.0
         timeout-minutes: 6
         with:
           distribution: Ubuntu-24.04
@@ -193,7 +193,7 @@ jobs:
         env:
           MARKDOWN_REVIEW_TARGET: ${{ matrix.target }}
           MARKDOWN_REVIEW_OUTPUT: test-results/ui
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: ui-${{ matrix.target }}
@@ -217,7 +217,7 @@ jobs:
       - run: npx --yes @guidepup/setup@0.29.3 setup --ci
       - run: npx --yes @guidepup/setup@0.29.3 install
       - run: node scripts/test-screen-reader.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: screen-reader
@@ -240,7 +240,7 @@ jobs:
       - run: npx --yes @guidepup/setup@0.29.3 setup --ci
       - run: npx --yes @guidepup/setup@0.29.3 install
       - run: node scripts/test-screen-reader.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: screen-reader-nvda
