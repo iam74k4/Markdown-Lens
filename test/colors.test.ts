@@ -110,3 +110,15 @@ test('link labels, punctuation and existing emphasis keep their content after co
     assert.deepEqual(links(reopened.doc), links(model.doc));
   }
 });
+
+test('colors never add or move spaces in the saved text', () => {
+  const html = { textColor: ['<span style="color:#e05252">', '</span>'], highlight: ['<mark style="background-color:#fff2a8">', '</mark>'] };
+  for (const [kind, color] of [['textColor', '#e05252'], ['highlight', '#fff2a8']] as const) for (const word of ['「重要」', '重要。', '100%', '重要 ']) {
+    const model = parseRichMarkdown(`これは${word}です\n`);
+    let state = EditorState.create({ doc: model.doc, selection: TextSelection.create(model.doc, 4, 4 + word.length) });
+    setSelectionColor(kind, color)(state, tr => { state = state.apply(tr); });
+    const [open, close] = html[kind], saved = serializeRichMarkdown(model, state.doc);
+    assert.equal(saved, `これは${open}${word}${close}です\n`);
+    assert.equal(parseRichMarkdown(saved).doc.textContent, `これは${word}です`);
+  }
+});

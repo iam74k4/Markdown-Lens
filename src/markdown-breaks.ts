@@ -1,4 +1,4 @@
-import type MarkdownIt from 'markdown-it';
+import type { MarkdownIt } from 'markdown-it';
 
 /** Allow only an attribute-free line break; arbitrary HTML remains inert. */
 export function markdownBreaks(md: MarkdownIt): void {

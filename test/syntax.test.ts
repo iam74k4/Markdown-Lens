@@ -124,6 +124,48 @@ test('review rendering shows front matter, alerts, footnotes and math safely', (
   assert.ok(!renderMarkdown('$x$ costs $5 and $10\n').includes('data-math="5'));
 });
 
+test('bare web addresses, domains and email addresses are links', () => {
+  const hrefs = (source: string) => [...renderMarkdown(source).matchAll(/data-href="([^"]*)"/g)].map(m => m[1]);
+  assert.deepEqual(hrefs('www.example.com/a と example.com を見る\n'), ['http://www.example.com/a', 'http://example.com']);
+  assert.deepEqual(hrefs('user@example.com に送る\n'), ['mailto:user@example.com']);
+  // Never link to a shortened address: `https://user` is another host.
+  assert.deepEqual(hrefs('https://user:pass@example.com/a\n'), ['https://user:pass@example.com/a']);
+  assert.deepEqual(hrefs('http://[::1]:3000/a\n'), ['http://[::1]:3000/a']);
+});
+
+test('Japanese punctuation ends a bare web address', () => {
+  const link = (url: string) => `<span class="md-link" data-href="${url}" title="${url}">${url}</span>`;
+  const a = link('https://example.com/a'), b = link('https://example.com/b');
+  assert.equal(renderMarkdown('詳細はhttps://example.com/a。次の文\n'), `<p>詳細は${a}。次の文</p>\n`);
+  assert.equal(renderMarkdown('（https://example.com/a）と「https://example.com/b」\n'), `<p>（${a}）と「${b}」</p>\n`);
+  assert.equal(renderMarkdown('https://example.com/a、https://example.com/b\n'), `<p>${a}、${b}</p>\n`);
+});
+
+test('text right after a link definition stays in its list item or quote, including math', () => {
+  for (const [open, close] of [['- ', '</li>'], ['> ', '</blockquote>']]) {
+    assert.match(renderMarkdown(`${open}[ref]: https://example.com\n続き\n`), new RegExp(`続き(</p>\n)?${close}`));
+    const math = `${open}[ref]: https://example.com\n$$x$$\n`;
+    assert.match(renderMarkdown(math), new RegExp(`math-display" data-math="x"[^>]*>[^<]*</span>(</p>\n)?${close}`));
+    assert.equal(parseRichMarkdown(math).doc.childCount, 1);
+  }
+  // Without a container it is still a block of its own.
+  assert.match(renderMarkdown('[ref]: https://example.com\n$$x$$\n'), /^<div class="math-block" data-math="x"/);
+});
+
+test('an edited paragraph keeps escapes and entities in an image description', () => {
+  assert.equal(edit('![a\\*b &amp; c](a.png) change\n'), '![a\\*b & c](a.png) CHANGED\n');
+});
+
+test('emphasis next to Japanese brackets is still emphasis after saving', () => {
+  for (const [name, saved] of [['strong', 'これは **「重要」** です\n'], ['em', 'これは *「重要」* です\n'], ['strike', 'これは ~~「重要」~~ です\n']] as const) {
+    const model = parseRichMarkdown('これは「重要」です\n');
+    const doc = EditorState.create({ doc: model.doc }).tr.addMark(4, 8, richSchema.marks[name].create()).doc;
+    assert.equal(serializeRichMarkdown(model, doc), saved);
+    let marked = ''; parseRichMarkdown(saved).doc.descendants(n => { if (n.marks.some(m => m.type.name === name)) marked += n.text; });
+    assert.equal(marked, '「重要」');
+  }
+});
+
 test('count-only planning agrees with the rendered review', () => {
   const before = '# A\n\none\n\ntwo\n\n| a | b |\n| - | - |\n| 1 | 2 |\n', after = '# A\n\none!\n\n| a | b |\n| - | - |\n| 1 | 3 |\n\ntwo\n';
   assert.equal(countChanges(before, after), buildReview(before, after).hunks.length);
