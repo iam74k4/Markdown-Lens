@@ -377,7 +377,7 @@
     "axe-core": "4.14.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.0"
+    "typescript": "^7.1.2"
   },
   "repository": {
     "type": "git",
