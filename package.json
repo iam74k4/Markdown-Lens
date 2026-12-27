@@ -351,32 +351,32 @@
   },
   "dependencies": {
     "diff": "10.0.1",
-    "iconv-lite": "0.6.3",
-    "katex": "0.18.2",
+    "iconv-lite": "0.7.3",
+    "katex": "0.19.1",
     "markdown-it": "15.2.1",
     "mermaid": "11.17.2",
-    "prosemirror-commands": "^1.7.2",
+    "prosemirror-commands": "^1.7.3",
     "prosemirror-gapcursor": "^1.4.1",
-    "prosemirror-history": "^1.5.1",
-    "prosemirror-inputrules": "^1.5.1",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-inputrules": "^1.7.0",
     "prosemirror-keymap": "^1.2.3",
     "prosemirror-markdown": "^1.14.3",
-    "prosemirror-model": "^1.25.12",
-    "prosemirror-schema-list": "^1.6.0",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-schema-list": "^1.6.1",
     "prosemirror-state": "^1.4.4",
     "prosemirror-tables": "^1.8.5",
-    "prosemirror-view": "^1.42.9"
+    "prosemirror-view": "^1.45.0"
   },
   "devDependencies": {
-    "@guidepup/guidepup": "0.40.0",
-    "@playwright/test": "^1.64.1",
+    "@guidepup/guidepup": "0.41.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
-    "@types/vscode": "1.96.0",
+    "@types/vscode": "1.150.0",
     "@vscode/test-electron": "^2.5.2",
-    "@vscode/vsce": "4.1.0",
-    "axe-core": "4.10.3",
-    "esbuild": "^0.25.0",
-    "tsx": "^4.20.0",
+    "@vscode/vsce": "4.1.1",
+    "axe-core": "4.14.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.0"
   },
   "repository": {
@@ -388,7 +388,7 @@
   },
   "homepage": "https://github.com/iam74k4/Tool-MarkdownLens#readme",
   "overrides": {
-    "katex": "0.18.2"
+    "katex": "0.19.1"
   },
   "icon": "media/icon.png",
   "galleryBanner": {
