@@ -11,8 +11,8 @@
 | リリース対象 | 0.15.1 |
 | ライセンス | MIT |
 | アイコン | media/icon.png（256 × 256、原稿はicon.svg） |
-| リポジトリ | https://github.com/iam74k4/Markdown-Lens |
-| 問い合わせ | https://github.com/iam74k4/Markdown-Lens/issues |
+| リポジトリ | https://github.com/iam74k4/Tool-MarkdownLens |
+| 問い合わせ | https://github.com/iam74k4/Tool-MarkdownLens/issues |
 
 掲載本文はREADME.md、更新履歴はCHANGELOG.mdを使用します。表示名は「Markdown Lens — WYSIWYG & Review」、パッケージ名は `markdown-lens-review` です。旧候補 `markdown-review` はMarketplaceで名前の重複により拒否されたため使用しません。Open VSXには公開しません。
 
@@ -73,21 +73,21 @@ Open VSXには公開しません。Cursorでは、READMEの手順どおりVSIX�
 
 **1. GitHubの環境（公開前の承認）**
 
-1. [Settings → Environments](https://github.com/iam74k4/Markdown-Lens/settings/environments) で **New environment** を選び、`marketplace` を作ります。
+1. [Settings → Environments](https://github.com/iam74k4/Tool-MarkdownLens/settings/environments) で **New environment** を選び、`marketplace` を作ります。
 2. **Required reviewers** に自分（`iam74k4`）を追加し、**Deployment branches and tags** で**タグの `v*`** だけを許可します。公開のたびに承認が必要になります。
-   - 先に [Rulesets](https://github.com/iam74k4/Markdown-Lens/settings/rules) で `v*` のタグを守ります（付け替えと削除を禁止し、作成をRepository adminだけにする）。タグは作業ブランチのコミットにも打てるためです。
+   - 先に [Rulesets](https://github.com/iam74k4/Tool-MarkdownLens/settings/rules) で `v*` のタグを守ります（付け替えと削除を禁止し、作成をRepository adminだけにする）。タグは作業ブランチのコミットにも打てるためです。
    - 状況（2026-11-11）: 環境 `marketplace` は初回の公開実行で自動作成されました。承認者は未設定です。
 
 **2. Visual Studio Marketplace（Trusted Publishing、PATは不要）**
 
 1. [発行者の管理画面](https://marketplace.visualstudio.com/manage/publishers/iam74k4) で、Trusted Publishing（信頼された公開）のポリシーを追加します。
-2. 値は、GitHubの所有者 `iam74k4`、リポジトリ `Markdown-Lens`、ワークフロー `publish.yml`、環境 `marketplace` です（環境を指定する欄がある場合）。
+2. 値は、GitHubの所有者 `iam74k4`、リポジトリ `Tool-MarkdownLens`、ワークフロー `publish.yml`、環境 `marketplace` です（環境を指定する欄がある場合）。
 3. ワークフローは `npx vsce publish --oidc --packagePath <VSIX>` を実行します。GitHubのOIDCトークン（audience `marketplace.visualstudio.com`）を最長15分有効な公開用トークンに交換し、PATへの切り替えはしません。必要な権限 `id-token: write` は公開ジョブだけに付けています。
 4. 状況（2026-11-11）: ポリシーは登録済みで、0.14.0の公開に使いました。ポリシー登録前の最初の実行は401（`The token could not be exchanged for the specified publisher`）で失敗し、何も公開されませんでした。
 
 ### 公開の実行
 
-1. `main` に出す中身を入れたら、`scripts/version.sh check` で確かめ、`scripts/version.sh tag` でタグを打ちます。[Actions → Publish](https://github.com/iam74k4/Markdown-Lens/actions/workflows/publish.yml) が動き始めます。
+1. `main` に出す中身を入れたら、`scripts/version.sh check` で確かめ、`scripts/version.sh tag` でタグを打ちます。[Actions → Publish](https://github.com/iam74k4/Tool-MarkdownLens/actions/workflows/publish.yml) が動き始めます。
 2. 検証とVSIXの作成が終わると、Marketplaceへ公開されます。環境 `marketplace` に承認者を設定していれば、承認してから公開されます。
    - 状況（2026-12-09）: 0.15.0をMarketplaceに公開しました。同じ実行でOpen VSXのジョブは `OVSX_PAT` が未設定のため失敗し、Open VSXには何も公開されていません。これを受けて、Open VSXへの公開をワークフローから外しました。
 3. 公開後は「公開後の確認」を実施し、記録を更新します。そのタグにGitHub Releaseを作り、`package.json` とCHANGELOGの版を次に上げておきます。

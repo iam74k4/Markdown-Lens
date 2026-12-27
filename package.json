@@ -382,12 +382,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iam74k4/Markdown-Lens.git"
+    "url": "git+https://github.com/iam74k4/Tool-MarkdownLens.git"
   },
   "bugs": {
-    "url": "https://github.com/iam74k4/Markdown-Lens/issues"
+    "url": "https://github.com/iam74k4/Tool-MarkdownLens/issues"
   },
-  "homepage": "https://github.com/iam74k4/Markdown-Lens#readme",
+  "homepage": "https://github.com/iam74k4/Tool-MarkdownLens#readme",
   "overrides": {
     "katex": "0.18.2"
   },
