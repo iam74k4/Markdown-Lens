@@ -27,3 +27,9 @@ export async function documentText(uri: vscode.Uri, document?: vscode.TextDocume
   validateSize(text);
   return text;
 }
+
+/** Identifies the saved file without reading it. A rename keeps it; writing or replacing the file changes it. */
+export async function fileStamp(uri: vscode.Uri): Promise<string | undefined> {
+  try { const { mtime, size } = await vscode.workspace.fs.stat(uri); return `${mtime}:${size}`; }
+  catch { return; }
+}

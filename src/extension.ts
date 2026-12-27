@@ -9,7 +9,7 @@ import { applyCell } from './cell-review';
 import type { ReviewView } from './review-view';
 import { importImageFile, savePastedImage } from './pasted-image';
 import { PendingFiles } from './pending-files';
-import { documentText } from './document-source';
+import { documentText, fileStamp } from './document-source';
 import { applyLimits, config, excludeGlob } from './config';
 import { EditorReview } from './editor-review';
 import { checkLinks, openLink } from './link-check';
@@ -86,7 +86,8 @@ export class ReviewPanel implements vscode.Disposable {
     this.disposables.push(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed), watcher.onDidDelete(changed));
     this.disposables.push(panel.onDidChangeViewState(e => { if (e.webviewPanel.visible) this.schedule(); }),
       vscode.window.onDidChangeWindowState(e => { if (e.focused && panel.visible) this.schedule(); }),
-      vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('markdownLens')) { this.startPolling(); this.review = undefined; this.schedule(); } }));
+      vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('markdownLens')) { this.startPolling(); this.review = undefined; this.schedule(); } }),
+      this.store.onChange(changed => { if (changed === uri.toString()) void this.serial(() => this.reloadBaseline()).catch(error => this.sendError(error)); }));
     this.startPolling();
   }
   /** Some watcher exclusions suppress notifications entirely. Only visible previews poll,
@@ -116,6 +117,16 @@ export class ReviewPanel implements vscode.Disposable {
       this.draft = await this.store.loadDraft(this.uri.toString());
       await this.refresh();
     });
+  }
+  /** A renamed file can be open here before the record of its previous name has been carried over. */
+  private async reloadBaseline(): Promise<void> {
+    if (this.disposed || !this.baseline) return;
+    const saved = await this.store.load(this.uri.toString());
+    if (!saved || (saved.updatedAt === this.baseline.updatedAt && saved.text === this.baseline.text)) return;
+    this.baseline = saved; this.review = undefined;
+    this.savedView ??= await this.store.loadView(this.uri.toString());
+    this.draft ??= await this.store.loadDraft(this.uri.toString());
+    await this.refresh();
   }
   private async document(): Promise<vscode.TextDocument> {
     const missing = () => new Error(t('ファイルが見つかりません。移動・削除された場合は、対象ファイルからプレビューを開き直してください。'));
@@ -599,7 +610,7 @@ export function activate(context: vscode.ExtensionContext) {
   const opening = new Map<string, Promise<ReviewPanel>>();
   const closing = new Map<string, Promise<void>>();
   let focused: ReviewPanel | undefined;
-  const store = new BaselineStore(join((context.storageUri ?? context.globalStorageUri).fsPath, 'baselines'));
+  const store = new BaselineStore(join((context.storageUri ?? context.globalStorageUri).fsPath, 'baselines'), uri => fileStamp(vscode.Uri.parse(uri)));
   const pendingFiles = new PendingFiles(store);
   const pendingView = vscode.window.createTreeView('markdownReview.pending', { treeDataProvider: pendingFiles });
   const editorReview = new EditorReview(store, context.extensionUri);
