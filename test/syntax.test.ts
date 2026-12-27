@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { toggleMark } from 'prosemirror-commands';
-import { parseRichMarkdown, serializeRichMarkdown, richSchema, parseInlineMarkdown } from '../src/rich-markdown';
+import { parseRichMarkdown, serializeRichMarkdown, richSchema, parseInlineMarkdown, makeImage } from '../src/rich-markdown';
 import { renderMarkdown, buildReview, countChanges } from '../src/core';
 import { frontMatterRows, headingSlug } from '../src/markdown-syntax';
 
@@ -152,8 +152,45 @@ test('text right after a link definition stays in its list item or quote, includ
   assert.match(renderMarkdown('[ref]: https://example.com\n$$x$$\n'), /^<div class="math-block" data-math="x"/);
 });
 
-test('an edited paragraph keeps escapes and entities in an image description', () => {
-  assert.equal(edit('![a\\*b &amp; c](a.png) change\n'), '![a\\*b & c](a.png) CHANGED\n');
+/** The description Preview shows for the first image. */
+function description(source: string) {
+  let alt: string | null | undefined;
+  parseRichMarkdown(source).doc.descendants(node => { if (alt === undefined && node.type === richSchema.nodes.image) alt = node.attrs.alt; });
+  return alt;
+}
+const descriptions: [string, string | null][] = [
+  ['*強調*の画像', '強調の画像'], ['a と `code`', 'a と code'], ['[[Page]] の図', '[[Page]] の図'], ['$x$ の図', '$x$ の図'],
+  ['a\\*b &amp; c', 'a*b & c'], ['[内](b)側', '内側'], ['外 ![内](b.png) *側*', '外 内 側'], ['a_ b <b>c</b>', 'a_ b <b>c</b>'], ['', null],
+];
+for (const [source, text] of descriptions) test(`an edited block keeps the image description "${source}"`, () => {
+  assert.equal(description(`![${source}](a.png)\n`), text);
+  const image = `![${source}](a.png "題名")`;
+  unchangedApartFromTheEdit(`${image} change\n`);
+  unchangedApartFromTheEdit(`# ${image} change\n`);
+  unchangedApartFromTheEdit(`> - ${image} change\n`);
+  unchangedApartFromTheEdit(`| ${image} | b |\n| --- | --- |\n| ${image} change | c |\n`);
+});
+
+test('an image description keeps its line breaks and escaped table pipes', () => {
+  assert.equal(description('![一行目の\n*二行目*](a.png)\n'), '一行目の 二行目');
+  unchangedApartFromTheEdit('![一行目の\n  *二行目*](a.png) change\n');
+  unchangedApartFromTheEdit('> - ![一行目の\n>   *二行目*](a.png) change\n');
+  unchangedApartFromTheEdit('| a |\n| --- |\n| ![x \\| *y*](a.png) change |\n');
+  unchangedApartFromTheEdit('![一行目の\n+1 *二行目*](a.png) change\n');
+  // Marked as part of the quote, the second line would underline a heading.
+  assert.equal(edit('> ![*一行目*\n===\n三行目](a.png) change\n'), '> ![一行目 === 三行目](a.png) CHANGED\n');
+  // A heading is one line, so a paragraph turned into one keeps the words only.
+  const model = parseRichMarkdown('![一行目の\n*二行目*](a.png)\n');
+  const heading = richSchema.nodes.heading.create({ level: 1 }, model.doc.firstChild!.content);
+  assert.equal(serializeRichMarkdown(model, richSchema.node('doc', null, [heading])).trimEnd(), '# ![一行目の 二行目](a.png)');
+});
+
+test('the image dialog keeps the source of a description it did not change', () => {
+  const model = parseRichMarkdown('![*強調*の画像](a.png)\n'), image = model.doc.firstChild!.firstChild!;
+  const save = (node: ReturnType<typeof makeImage>) => serializeRichMarkdown(model, richSchema.node('doc', null, [richSchema.nodes.paragraph.create(null, node)])).trimEnd();
+  assert.equal(save(makeImage('b.png', '強調の画像', image)), '![*強調*の画像](b.png)');
+  assert.equal(save(makeImage('a.png', '別の*画像*', image)), '![別の\\*画像\\*](a.png)');
+  assert.equal(save(makeImage('a.png', '強調の画像')), '![強調の画像](a.png)');
 });
 
 test('emphasis next to Japanese brackets is still emphasis after saving', () => {

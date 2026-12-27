@@ -16,6 +16,7 @@ try {
  for (const cut of [false, true]) for (const source of [
   'A [spec](https://example.com/spec "仕様書") B\n',
   '![diagram](./image.png "構成図")\n',
+  '![*全体*の `構成` &amp; [[図]]](./image.png "構成図")\n',
   '- [x] done\n  - [ ] nested pending\n\n- [ ] pending\n',
   '| A | B |\n| --- | --- |\n| one<br>two | `a\\\\|b` |\n',
  ]) {

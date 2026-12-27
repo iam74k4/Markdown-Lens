@@ -75,9 +75,10 @@ nodes = nodes.update('list_item', { ...nodes.get('list_item'), attrs: { checked:
   toDOM: node => node.attrs.checked === null ? ['li', 0] : ['li', { class: 'task-item', 'data-checked': String(node.attrs.checked) },
     ['input', { type: 'checkbox', 'data-task': 'true', 'aria-label': t('タスクの完了'), contenteditable: 'false', ...(node.attrs.checked ? { checked: '' } : {}) }], ['div', 0]],
 } as NodeSpec);
-nodes = nodes.update('image', { ...nodes.get('image'),
-  parseDOM: [{ tag: 'span[data-md-image]', getAttrs: dom => ({ src: dom.getAttribute('data-md-image'), alt: dom.getAttribute('data-md-alt'), title: dom.getAttribute('data-md-title') }) }, ...nodes.get('image')!.parseDOM!],
-  toDOM: node => ['span', { class: 'image-placeholder', contenteditable: 'false', 'data-md-image': node.attrs.src, 'data-md-alt': node.attrs.alt, 'data-md-title': node.attrs.title }, `${t('画像')}: ${node.attrs.alt || ''} (${node.attrs.src})`],
+// `alt` is the description as text; `altSource` is its Markdown source, or null for a description typed in the image dialog.
+nodes = nodes.update('image', { ...nodes.get('image'), attrs: { ...nodes.get('image')!.attrs, altSource: { default: null } },
+  parseDOM: [{ tag: 'span[data-md-image]', getAttrs: dom => ({ src: dom.getAttribute('data-md-image'), alt: dom.getAttribute('data-md-alt'), altSource: dom.getAttribute('data-md-alt-source'), title: dom.getAttribute('data-md-title') }) }, ...nodes.get('image')!.parseDOM!],
+  toDOM: node => ['span', { class: 'image-placeholder', contenteditable: 'false', 'data-md-image': node.attrs.src, 'data-md-alt': node.attrs.alt, 'data-md-alt-source': node.attrs.altSource, 'data-md-title': node.attrs.title }, `${t('画像')}: ${node.attrs.alt || ''} (${node.attrs.src})`],
 } as NodeSpec);
 const marks = commonSchema.spec.marks.remove('code')
   .update('em', preserve(commonSchema.spec.marks.get('em')!, { markup: { default: null } }))
@@ -129,6 +130,9 @@ const rawText = (meta: RawMeta, source: string): string | null => {
     default: return source === (meta.text ?? source) ? null : meta.text ?? null;
   }
 };
+/** The words of an image description, without emphasis, code or link markup. */
+const descriptionText = (tokens: Token[]): string => tokens.map(token =>
+  token.type === 'softbreak' || token.type === 'hardbreak' ? ' ' : token.type === 'image' ? descriptionText(token.children ?? []) : token.content).join('');
 const parser = new MarkdownParser(richSchema, tokenizer, {
   ...defaultMarkdownParser.tokens,
   list_item: { block: 'list_item', getAttrs: token => ({ checked: token.attrGet('checked') === null ? null : token.attrGet('checked') === 'true' }) }, s: { mark: 'strike' },
@@ -140,6 +144,7 @@ const parser = new MarkdownParser(richSchema, tokenizer, {
   hr: { node: 'horizontal_rule', getAttrs: token => ({ markup: token.meta?.rule ?? null }) },
   hardbreak: { node: 'hard_break', getAttrs: token => ({ markup: !token.markup || token.markup === '\\' || (token.meta?.cell && token.markup === '<br>') ? null : token.markup, indent: token.meta?.indent ?? null }) },
   softbreak: { node: 'soft_break', getAttrs: token => ({ indent: token.meta?.indent ?? null }) },
+  image: { node: 'image', getAttrs: token => ({ src: token.attrGet('src'), title: token.attrGet('title') || null, alt: descriptionText(token.children ?? []) || null, altSource: token.content }) },
   em: { mark: 'em', getAttrs: token => ({ markup: token.markup === '_' ? '_' : null }) },
   strong: { mark: 'strong', getAttrs: token => ({ markup: token.markup === '__' ? '__' : null }) },
   md_raw: { node: 'raw_inline', getAttrs: token => ({ source: token.content, kind: rawMeta(token).kind, text: rawText(rawMeta(token), token.content) }) },
@@ -221,6 +226,14 @@ const nodeSerializers: Record<string, (state: State, node: PMNode, parent: PMNod
     const joined = (parent.type.name === 'heading' && !setext(parent)) || (next.isText && lineStartSyntax.test(next.text!));
     state.write(joined ? ' ' : '\n');
     if (!joined && node.attrs.indent) state.write(node.attrs.indent);
+  },
+  image(state, node, parent) {
+    const { alt, altSource, src, title } = node.attrs, [, ...continued] = (altSource ?? '').split('\n') as string[];
+    // A heading is one line, and a line of only these characters could become a heading underline or a table delimiter.
+    const joined = continued.length > 0 && ((parent.type.name === 'heading' && !setext(parent)) || continued.some(line => /^[-=:|\s]+$/.test(line)));
+    state.write('![');
+    if (altSource === null || joined) state.write(state.esc(alt || '')); else state.text(altSource, false);
+    state.write('](' + src.replace(/[()]/g, '\\$&') + (title ? ' "' + title.replace(/"/g, '\\"') + '"' : '') + ')');
   },
   table(state, node) {
     // Unchanged rows and an unchanged delimiter row keep their exact source text, including padding.
@@ -409,6 +422,12 @@ export function parseInlineMarkdown(source: string): PMNode[] | undefined {
   if (doc.childCount !== 1 || doc.firstChild!.type !== richSchema.nodes.paragraph) return;
   const nodes: PMNode[] = []; doc.firstChild!.forEach(node => nodes.push(node));
   return nodes;
+}
+
+/** The image dialog edits a description as text. Left as it was, the description keeps its Markdown source. */
+export function makeImage(src: string, alt: string, current?: PMNode): PMNode {
+  const kept = current?.type === richSchema.nodes.image && (current.attrs.alt ?? '').trim() === alt;
+  return richSchema.nodes.image.create({ src, alt, altSource: kept ? current.attrs.altSource : null });
 }
 
 export function makeTable(rows = 3, columns = 2): PMNode {

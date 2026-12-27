@@ -15,7 +15,7 @@ import type { Hunk } from './core';
 import { mediaNodeViews } from './rich-media';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { ColorPalette } from './color-toolbar';
-import { parseRichMarkdown, serializeRichMarkdown, parseInlineMarkdown, richSchema as schema, makeTable, RichDocument } from './rich-markdown';
+import { parseRichMarkdown, serializeRichMarkdown, parseInlineMarkdown, richSchema as schema, makeImage, makeTable, RichDocument } from './rich-markdown';
 import { rawNodeViews, inlineHtmlPreview } from './rich-raw';
 import { linkDecorations, linkAt, type LinkRequest } from './rich-links';
 import { t } from './i18n';
@@ -429,7 +429,8 @@ export class RichEditor {
   }
   image(src: string, alt: string): boolean {
     if (!this.enabled || this.composing || !src || /[\r\n\0]/.test(src) || /^(?:javascript|command|data):/i.test(src)) return false;
-    this.view.dispatch(this.view.state.tr.replaceSelectionWith(schema.nodes.image.create({ src, alt })).scrollIntoView()); this.view.focus(); return true;
+    const { selection, tr } = this.view.state;
+    this.view.dispatch(tr.replaceSelectionWith(makeImage(src, alt, selection instanceof NodeSelection ? selection.node : undefined)).scrollIntoView()); this.view.focus(); return true;
   }
   /** Link the selection (or the link at the cursor). With `text`, the linked words become that text. An empty `url` removes the link. */
   link(url: string, text?: string): boolean {
