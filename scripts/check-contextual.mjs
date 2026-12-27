@@ -4,15 +4,36 @@ import { clickTool } from './ui-tools.mjs';
 
 export async function checkContextual({ page, frame, output }) {
   const checks = [];
+  // VS Code relays a window resize to the webview later than Playwright returns; wait until the width stops moving.
+  const settled = async () => {
+    let last = -1;
+    await expect.poll(async () => {
+      const width = await frame.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(innerWidth)))));
+      const same = width === last; last = width;
+      return same;
+    }, { intervals: [100] }).toBe(true);
+  };
   const selectText = async () => {
+    await settled();
     const paragraph = frame.locator('.ProseMirror > p').first();
     await paragraph.click();
+    // The editor reads the clicked caret from the browser asynchronously; select only after it has.
+    await expect.poll(() => paragraph.evaluate(el => el.contains(getSelection().anchorNode) && el.closest('.ProseMirror') === document.activeElement)).toBe(true);
+    await page.waitForTimeout(60);
     await paragraph.evaluate(el => {
       const range = document.createRange(); range.selectNodeContents(el);
       const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
       document.dispatchEvent(new Event('selectionchange'));
     });
-    await expect(frame.locator('#formatting')).toBeVisible();
+    await expect(frame.locator('#formatting')).toBeVisible().catch(async error => {
+      // The bar can stay hidden for several reasons (selection, focus, position); the log must tell which.
+      console.log('Selection toolbar hidden:', JSON.stringify(await paragraph.evaluate(el => ({
+        selection: getSelection().toString(), focus: document.activeElement?.id || document.activeElement?.className,
+        menuHidden: document.getElementById('tools-panel').hidden, viewport: [innerWidth, innerHeight], scrollY,
+        header: document.querySelector('.toolbar').getBoundingClientRect().bottom, paragraph: [el.getBoundingClientRect().top, el.getBoundingClientRect().bottom],
+      }))));
+      throw error;
+    });
   };
   await expect(frame.locator('#tools-panel')).toBeHidden();
   await expect(frame.locator('#formatting')).toBeHidden();
