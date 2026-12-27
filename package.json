@@ -372,7 +372,7 @@
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
     "@types/vscode": "1.96.0",
-    "@vscode/test-electron": "^2.5.2",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "4.1.1",
     "axe-core": "4.14.1",
     "esbuild": "^0.28.2",
