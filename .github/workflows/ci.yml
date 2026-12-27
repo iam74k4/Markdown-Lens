@@ -131,7 +131,7 @@ jobs:
   # The same host checks in WSL from VS Code on Windows.
   host-wsl:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -140,7 +140,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      # Normally about a minute. It has hung until the job limit, so stop it early instead of using up runner time.
       - uses: Vampire/setup-wsl@v6
+        timeout-minutes: 6
         with:
           distribution: Ubuntu-24.04
           additional-packages: git ca-certificates wget curl
