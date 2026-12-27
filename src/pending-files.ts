@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { BaselineStore } from './store';
 import { countChanges, validateSize } from './core';
 import { limits } from './limits';
-import { documentText } from './document-source';
+import { documentText, fileStamp } from './document-source';
 import { config, excludeGlob } from './config';
 import { similarity } from './review-summary';
 import { gitText } from './git';
@@ -91,12 +91,14 @@ export class PendingFiles implements vscode.TreeDataProvider<Entry>, vscode.Disp
       const stat = doc?.isDirty ? undefined : await vscode.workspace.fs.stat(uri);
       const stamp = doc?.isDirty ? `document:${doc.version}` : `disk:${stat!.mtime}:${stat!.size}`;
       const cached = this.cache.get(key);
-      if (cached?.stamp === stamp) return cached.entry;
+      // A scan can list a renamed file before its deletion is reported, so a new file is matched again.
+      const rematch = this.created.has(key) && this.deleted.size > 0;
+      if (cached?.stamp === stamp && !rematch) return cached.entry;
       if (stat && stat.size > limits.maxBytes) throw new Error(t('{0}を超えるため比較できません', limits.label));
       const text = await documentText(uri, doc);
       validateSize(text);
       let baseline = await this.store.load(key);
-      if (!baseline) {
+      if (!baseline || rematch) {
         await this.adoptRenamed(uri, text);
         baseline = await this.store.load(key) ?? await this.store.ensure(key, await this.initialText(uri, text));
       }
@@ -105,12 +107,14 @@ export class PendingFiles implements vscode.TreeDataProvider<Entry>, vscode.Disp
       return entry;
     } catch (error) { this.cache.delete(key); return { uri, error: error instanceof Error ? error.message : String(error) }; }
   }
-  /** A watcher reports a rename as delete + create; keep the baseline of a matching recent deletion. */
+  /** A watcher reports a rename as delete + create, in any order; keep the baseline of a matching recent deletion. */
   private async adoptRenamed(uri: vscode.Uri, text: string) {
-    const now = Date.now(), candidates: { key: string; score: number }[] = [];
+    const now = Date.now(), appeared = this.created.get(uri.toString()), candidates: { key: string; score: number }[] = [];
     for (const [key, time] of this.deleted) {
       if (now - time > 10000) { this.deleted.delete(key); continue; }
-      if (key === uri.toString()) continue;
+      if (key === uri.toString() || (appeared !== undefined && time - appeared > 10000)) continue;
+      // A tool that saves by replacing the file deletes it for a moment only.
+      if (await fileStamp(vscode.Uri.parse(key))) { this.deleted.delete(key); continue; }
       const old = await this.store.load(key).catch(() => undefined);
       if (old) candidates.push({ key, score: similarity(old.text, text) });
     }

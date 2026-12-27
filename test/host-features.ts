@@ -48,11 +48,14 @@ export async function featureChecks(api: FeatureApi, root: string, skipped: stri
   panel.panel.dispose();
   const edit = new vscode.WorkspaceEdit(); edit.renameFile(original, renamed);
   assert.equal(await vscode.workspace.applyEdit(edit), true);
-  await until(async () => !!await api.store.load(renamed.toString()), 'baseline moved with the file');
+  // The file list can record the new name first, so wait for the content that was carried over.
+  await until(async () => (await api.store.load(renamed.toString()))?.text === '# Rename\n\nold text\n', 'baseline moved with the file');
   panel = await api.open(renamed);
   assert.equal(panel.inspect()?.count, 1);
   assert.match(panel.inspect()!.confirmedMarkdown, /old text/);
   evidence.push('renaming a file carries its baseline and keeps unreviewed changes');
+  await renamedWhileOpenChecks(api, root);
+  evidence.push('a renamed file that was listed and opened before its baseline was carried over shows its unreviewed changes');
 
   // Commands: native text diff, change summary, text editor navigation.
   await vscode.commands.executeCommand('markdownReview.textDiff', renamed);
@@ -103,6 +106,31 @@ export async function featureChecks(api: FeatureApi, root: string, skipped: stri
   keep.panel.dispose();
   evidence.push('saving an edit writes exactly the edited Markdown');
   return evidence;
+}
+
+/** The new name is recorded and opened before the rename is handled, whatever the speed of the machine. */
+async function renamedWhileOpenChecks(api: FeatureApi, root: string): Promise<void> {
+  const from = vscode.Uri.file(join(root, '先に一覧へ.md')), to = vscode.Uri.file(join(root, '先に一覧へ・改名後.md'));
+  const old = '# Early\n\nold text\n', edited = '# Early\n\nnew text\n';
+  await writeFile(from.fsPath, old);
+  (await api.open(from)).panel.dispose();
+  await writeFile(from.fsPath, edited);
+  const move = api.store.move;
+  let early: Promise<ReviewPanel> | undefined;
+  api.store.move = async function (this: BaselineStore, ...names: [string, string]) {
+    if (names[1] === to.toString()) await (early ??= api.open(to));
+    return move.apply(this, names);
+  };
+  try {
+    const edit = new vscode.WorkspaceEdit(); edit.renameFile(from, to);
+    assert.equal(await vscode.workspace.applyEdit(edit), true);
+    await until(() => !!early, 'rename handled');
+    const panel = await early!;
+    await until(() => panel.inspect()?.confirmedMarkdown === old, 'baseline carried over to the open preview');
+    assert.equal(panel.inspect()?.count, 1);
+    await until(() => api.pendingFiles.count(to) === 1, 'renamed file listed with its unreviewed change');
+    panel.panel.dispose();
+  } finally { api.store.move = move; }
 }
 
 /** The built-in Git extension against a real repository prepared by the test runner. */

@@ -12,16 +12,27 @@ export interface Draft { text: string; baseText: string }
 export interface Snapshot { id: string; text: string; createdAt: string }
 export class BaselineStore {
   private listeners = new Set<(uri: string) => void>();
-  private initializing = new Map<string, Promise<Baseline>>();
-  constructor(private readonly directory: string) {}
+  private writing: Promise<unknown> = Promise.resolve();
+  /** Records nobody has confirmed since `ensure` made them, with the file they were made from. */
+  private automatic = new Map<string, string>();
+  /** `stamp` identifies the file currently saved under a URI, or is undefined when there is none. */
+  constructor(private readonly directory: string, private readonly stamp: (uri: string) => Promise<string | undefined> = async () => undefined) {}
   onChange(listener: (uri: string) => void) { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; }
+  /** Creating, confirming and moving records take turns, so none replaces a record it has not seen. */
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.writing.then(work);
+    this.writing = result.catch(() => {});
+    return result;
+  }
+  /** The record of a file, made from `text` when there is none yet. */
   ensure(uri: string, text: string): Promise<Baseline> {
-    const running = this.initializing.get(uri);
-    if (running) return running;
-    const work = (async () => await this.load(uri) ?? await this.save(uri, text))();
-    this.initializing.set(uri, work);
-    void work.finally(() => this.initializing.delete(uri)).catch(() => {});
-    return work;
+    return this.exclusive(async () => {
+      const existing = await this.load(uri);
+      if (existing) return existing;
+      const stamp = await this.stamp(uri), created = await this.write(uri, text);
+      if (stamp !== undefined) this.automatic.set(uri, stamp);
+      return created;
+    });
   }
   private path(uri: string) { return join(this.directory, `${hash(uri)}.json`); }
   async load(uri: string): Promise<Baseline | undefined> {
@@ -35,7 +46,14 @@ export class BaselineStore {
     validateSize(value.text);
     return value;
   }
-  async save(uri: string, text: string): Promise<Baseline> {
+  save(uri: string, text: string): Promise<Baseline> {
+    return this.exclusive(async () => {
+      const saved = await this.write(uri, text);
+      this.automatic.delete(uri);
+      return saved;
+    });
+  }
+  private async write(uri: string, text: string): Promise<Baseline> {
     validateSize(text);
     await mkdir(this.directory, { recursive: true });
     const value: Baseline = { uri, text, updatedAt: new Date().toISOString(), version: 1 };
@@ -118,24 +136,39 @@ export class BaselineStore {
     }
     return result;
   }
-  /** Carry the baseline, draft, snapshots and view of a renamed file. Never overwrites. */
-  async move(from: string, to: string): Promise<boolean> {
-    if (from === to) return false;
-    const baseline = await this.load(from).catch(() => undefined);
-    if (!baseline || await this.load(to).catch(() => true)) return false;
-    await mkdir(this.directory, { recursive: true });
-    await this.writeAtomic(this.path(to), JSON.stringify({ ...baseline, uri: to }));
-    const snapshots = await this.snapshots(from).catch(() => []);
-    if (snapshots.length) await this.writeSnapshots(to, snapshots);
-    for (const suffix of ['.draft', '.view'] as const) {
-      try { await rename(this.path(from) + suffix, this.path(to) + suffix); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-    }
-    await this.remove(from);
-    this.listeners.forEach(listener => { listener(from); listener(to); });
-    return true;
+  /**
+   * Carry the baseline, draft, snapshots and view of a renamed file. Never overwrites a record that says
+   * something about the new name; one made only because the file was seen there before its rename was
+   * reported gives way.
+   */
+  move(from: string, to: string): Promise<boolean> {
+    return this.exclusive(async () => {
+      if (from === to) return false;
+      const baseline = await this.load(from).catch(() => undefined);
+      if (!baseline || !await this.vacant(to)) return false;
+      await mkdir(this.directory, { recursive: true });
+      await this.writeAtomic(this.path(to), JSON.stringify({ ...baseline, uri: to }));
+      this.automatic.delete(to);
+      const snapshots = await this.snapshots(from).catch(() => []);
+      if (snapshots.length) await this.writeSnapshots(to, snapshots);
+      for (const suffix of ['.draft', '.view'] as const) {
+        try { await rename(this.path(from) + suffix, this.path(to) + suffix); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      }
+      await this.remove(from);
+      this.listeners.forEach(listener => { listener(from); listener(to); });
+      return true;
+    });
+  }
+  /** No record, or an automatic one of the very file that is there now, without a draft or snapshots. */
+  private async vacant(uri: string): Promise<boolean> {
+    if (!await this.load(uri).catch(() => true)) return true;
+    const stamp = this.automatic.get(uri);
+    return stamp !== undefined && stamp === await this.stamp(uri)
+      && !await this.loadDraft(uri).catch(() => true) && !(await this.snapshots(uri).catch(() => [true])).length;
   }
   async remove(uri: string): Promise<void> {
+    this.automatic.delete(uri);
     for (const suffix of SUFFIXES) {
       try { await unlink(this.path(uri) + suffix); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

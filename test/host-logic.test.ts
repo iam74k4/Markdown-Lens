@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { disk } from './fake-vscode';
+import * as vscode from 'vscode';
+import { PendingFiles } from '../src/pending-files';
+import { fileStamp } from '../src/document-source';
 import { BaselineStore } from '../src/store';
 import { similarity, reviewSummary, changeLines } from '../src/review-summary';
 import { planReview } from '../src/core';
@@ -42,6 +46,97 @@ test('a moved file keeps its baseline, draft and snapshots, and never overwrites
     assert.ok(await store.size() > 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+/** One workspace with the file list, as activation wires them. */
+async function workspace(work: (store: BaselineStore, pending: PendingFiles) => Promise<void>) {
+  const dir = await mkdtemp(join(tmpdir(), 'lens-pending-'));
+  disk.reset();
+  const store = new BaselineStore(dir, uri => fileStamp(vscode.Uri.parse(uri))), pending = new PendingFiles(store);
+  try { await work(store, pending); }
+  finally { pending.dispose(); await rm(dir, { recursive: true, force: true }); }
+}
+const before = 'file:///w/before.md', after = 'file:///w/after.md';
+const old = '# Rename\n\nold text\n\nkept\n', edited = old.replace('old', 'new');
+
+for (const newFiles of ['reviewed', 'unreviewed']) {
+  test(`a rename listed before it is reported keeps its unreviewed changes (new files: ${newFiles})`, () => workspace(async (store, pending) => {
+    disk.settings.newFiles = newFiles;
+    disk.write(before, old);
+    await pending.refresh();
+    disk.write(before, edited);
+    disk.rename(before, after);
+    await pending.refresh(); // The scan meets the new name first and records what it finds.
+    assert.ok(await store.load(after));
+    await store.move(before, after); // onDidRenameFiles
+    await pending.refresh();
+    assert.equal((await store.load(after))?.text, old);
+  }));
+
+  test(`an external rename listed before its deletion is reported keeps its unreviewed changes (new files: ${newFiles})`, () => workspace(async (store, pending) => {
+    disk.settings.newFiles = newFiles;
+    disk.write(before, old);
+    await pending.refresh();
+    disk.write(before, edited);
+    disk.rename(before, after);
+    await pending.refresh();
+    disk.reportCreated(after); disk.reportDeleted(before);
+    await pending.refresh();
+    assert.equal((await store.load(after))?.text, old);
+    assert.equal(pending.count(vscode.Uri.parse(after)), 1);
+  }));
+}
+
+test('a rename never replaces a record that says something about the new name', () => workspace(async (store, pending) => {
+  // Another file takes over a name that already has unreviewed changes of its own.
+  disk.write(before, edited); disk.write(after, old);
+  await pending.refresh();
+  disk.write(after, edited + 'more\n');
+  disk.rename(before, after);
+  assert.equal(await store.move(before, after), false);
+  disk.reportDeleted(before);
+  await pending.refresh();
+  assert.equal((await store.load(after))?.text, old);
+  assert.equal(pending.count(vscode.Uri.parse(after)), 1);
+
+  // The new name was confirmed, has a draft or has a snapshot before the rename is reported.
+  const uses: ((uri: string) => Promise<unknown>)[] = [uri => store.save(uri, edited), uri => store.saveDraft(uri, { text: 'draft', baseText: edited }), uri => store.snapshot(uri, 'snap')];
+  for (const [index, use] of uses.entries()) {
+    const from = `file:///w/from${index}.md`, to = `file:///w/to${index}.md`;
+    await store.save(from, old);
+    disk.write(to, edited);
+    await store.ensure(to, edited);
+    await use(to);
+    assert.equal(await store.move(from, to), false);
+    assert.equal((await store.load(to))?.text, edited);
+    assert.equal((await store.load(from))?.text, old);
+  }
+}));
+
+test('recording a file while its rename is carried over keeps the previous baseline', () => workspace(async store => {
+  const orders = [
+    (from: string, to: string) => [store.ensure(to, edited), store.move(from, to)],
+    (from: string, to: string) => [store.move(from, to), store.ensure(to, edited)],
+  ];
+  for (const [index, order] of orders.entries()) {
+    const from = `file:///w/from${index}.md`, to = `file:///w/to${index}.md`;
+    await store.save(from, old);
+    disk.write(to, edited);
+    await Promise.all<unknown>(order(from, to));
+    assert.equal((await store.load(to))?.text, old);
+    assert.equal(await store.load(from), undefined);
+  }
+}));
+
+test('a file deleted only while it is being saved keeps its own baseline', () => workspace(async (store, pending) => {
+  disk.write(before, old);
+  await pending.refresh();
+  disk.write(before, edited);
+  disk.write(after, edited); // A copy appears while the original is replaced.
+  disk.reportDeleted(before); disk.reportCreated(after);
+  await pending.refresh();
+  assert.equal((await store.load(before))?.text, old);
+  assert.equal(pending.count(vscode.Uri.parse(before)), 1);
+}));
 
 test('the change summary lists each hunk with its heading path and a diff', () => {
   const before = '# Design\n\n## Session\n\nTimeout is 30 minutes.\n\n## Terms\n\nUser.\n';
