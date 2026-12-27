@@ -1,15 +1,18 @@
 name: Publish
-# Runs when the owner pushes a version tag on main (scripts/version.sh tag).
-# Nothing here runs on a push to a branch. Before the first run:
+# auto-release.yml tags the merge from develop to main and starts this with the tag.
+# Before the first run:
 # - Visual Studio Marketplace: add a Trusted Publishing policy for publisher iam74k4,
 #   repository iam74k4/Tool-MarkdownLens, workflow publish.yml and environment marketplace.
-# - Environment marketplace: allow the tag pattern v* (Deployment branches and tags),
-#   after protecting v* tags with a ruleset.
+# - Environment marketplace: allow only the branch main (Deployment branches and tags).
 # Add required reviewers to the marketplace environment to approve each publication.
 # Open VSX is not a target: Cursor users install the VSIX.
 on:
-  push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to publish (vX.Y.Z)
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -23,11 +26,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.tag }}
           # version.sh needs every tag and the history of main.
           fetch-depth: 0
       # Only a reviewed release on main is published: the tag must be on main, be the next
-      # number, and match package.json and CHANGELOG.md. scripts/version.sh tag checks the same.
-      - run: ./scripts/version.sh verify "$GITHUB_REF_NAME"
+      # number, and match package.json and CHANGELOG.md.
+      - run: ./scripts/version.sh verify "$TAG"
+        env:
+          TAG: ${{ inputs.tag }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
@@ -41,7 +47,7 @@ jobs:
           version=$(./scripts/version.sh show)
           npm run package -- --out "markdown-lens-$version.vsix"
           sha256sum "markdown-lens-$version.vsix"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vsix
           path: markdown-lens-*.vsix
@@ -58,12 +64,36 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: vsix
       - run: npx vsce publish --oidc --packagePath markdown-lens-*.vsix
+  # Cursor users install the VSIX from here.
+  github-release:
+    needs: marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vsix
+      - name: Publish the GitHub Release with the VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # The section of this version in CHANGELOG.md, without its heading.
+          awk -v v="${TAG#v}" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" markdown-lens-*.vsix --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
