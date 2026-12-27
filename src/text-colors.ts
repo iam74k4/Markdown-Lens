@@ -1,5 +1,4 @@
-import type MarkdownIt from 'markdown-it';
-import Token from 'markdown-it/lib/token.mjs';
+import type { MarkdownIt, Token } from 'markdown-it';
 import type { MarkSpec } from 'prosemirror-model';
 import type { Command, EditorState } from 'prosemirror-state';
 import { closeHistory } from 'prosemirror-history';
@@ -81,7 +80,7 @@ export function flattenColorTokens(md: MarkdownIt): void {
         if (!kind) { result.push(token); continue; }
         const stack = stacks[kind];
         if (token.nesting === 1) {
-          if (stack.length) result.push(new Token(`${kind}_close`, tag(kind), -1));
+          if (stack.length) result.push(new state.Token(`${kind}_close`, tag(kind), -1));
           stack.push(token); result.push(token);
         } else {
           result.push(token); stack.pop();

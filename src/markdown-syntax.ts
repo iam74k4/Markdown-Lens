@@ -1,6 +1,4 @@
-import type MarkdownIt from 'markdown-it';
-import type { StateBlock, StateInline, StateCore } from 'markdown-it';
-import Token from 'markdown-it/lib/token.mjs';
+import type { MarkdownIt, StateBlock, StateInline, StateCore, Token } from 'markdown-it';
 
 /**
  * Syntax that CommonMark does not define but that real documents use: front matter,
@@ -8,10 +6,29 @@ import Token from 'markdown-it/lib/token.mjs';
  * Each construct becomes a token that carries its exact source, so the editor can
  * keep it verbatim instead of escaping or reflowing it.
  */
-export type RawKind = 'html' | 'comment' | 'footnote' | 'footnoteDef' | 'wiki' | 'math' | 'alert' | 'entity' | 'escape';
+const RAW_KINDS = ['html', 'comment', 'footnote', 'footnoteDef', 'wiki', 'math', 'alert', 'entity', 'escape'] as const;
+export type RawKind = typeof RAW_KINDS[number];
 export const ALERT_KINDS = ['note', 'tip', 'important', 'warning', 'caution'] as const;
 export type AlertKind = typeof ALERT_KINDS[number];
-export interface RawMeta { kind: RawKind; text?: string; math?: string; display?: boolean; target?: string; label?: string; alert?: AlertKind }
+export type RawMeta = { kind: RawKind; text?: string; math?: string; display?: boolean; target?: string; label?: string; alert?: AlertKind };
+
+const oneOf = (values: readonly string[], value: unknown) => typeof value === 'string' && values.includes(value);
+function isRawMeta(meta: Token['meta']): meta is RawMeta {
+  return meta !== null && oneOf(RAW_KINDS, meta.kind)
+    && ['text', 'math', 'target', 'label'].every(key => meta[key] === undefined || typeof meta[key] === 'string')
+    && (meta.display === undefined || typeof meta.display === 'boolean')
+    && (meta.alert === undefined || oneOf(ALERT_KINDS, meta.alert));
+}
+/** The metadata every `md_raw` token gets from this file. */
+export function rawMeta(token: Token): RawMeta {
+  if (!isRawMeta(token.meta)) throw new Error(`Invalid metadata on a ${token.type} token`);
+  return token.meta;
+}
+/** markdown-it stores attribute values as strings or numbers. */
+export function attrText(token: Token, name: string): string | null {
+  const value = token.attrGet(name);
+  return value === null ? null : String(value);
+}
 
 // Escapes whose meaning the Markdown serializer would not restore by itself.
 const KEEP_ESCAPES = new Set('$&)+-#=.>'.split(''));
@@ -41,7 +58,8 @@ function frontMatter(state: StateBlock, startLine: number, endLine: number, sile
 }
 
 function mathBlock(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
-  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+  // A less indented line here lazily continues a paragraph after a link reference definition.
+  if (state.sCount[startLine] < state.blkIndent || state.sCount[startLine] - state.blkIndent >= 4) return false;
   const first = line(state, startLine);
   if (!first.startsWith('$$')) return false;
   const rest = first.slice(2).trimEnd();
@@ -129,7 +147,7 @@ function rawTokens(state: StateCore): void {
       const match = first?.type === 'text' ? /^\[!(note|tip|important|warning|caution)\][ \t]*$/i.exec(first.content) : null;
       if (match && (!next || next.type === 'softbreak' || next.type === 'hardbreak')) {
         const alert = match[1].toLowerCase() as AlertKind;
-        const raw = new Token('md_raw', '', 0);
+        const raw = new state.Token('md_raw', '', 0);
         raw.content = first!.content; raw.meta = { kind: 'alert', alert } satisfies RawMeta;
         inline.children![0] = raw;
         block.meta = { ...block.meta, alert };
@@ -138,14 +156,14 @@ function rawTokens(state: StateCore): void {
     if (block.type !== 'inline' || !block.children) continue;
     block.children = block.children.map(child => {
       if (child.type === 'html_inline') {
-        const raw = new Token('md_raw', '', 0);
+        const raw = new state.Token('md_raw', '', 0);
         raw.content = child.content; raw.meta = { kind: /^<!--/.test(child.content) ? 'comment' : 'html' } satisfies RawMeta;
         return raw;
       }
       if (child.type !== 'text_special') return child;
       const kind = child.info === 'entity' ? 'entity' : child.info === 'escape' && KEEP_ESCAPES.has(child.content) ? 'escape' : undefined;
       if (!kind) return child;
-      const raw = new Token('md_raw', '', 0);
+      const raw = new state.Token('md_raw', '', 0);
       raw.content = child.markup; raw.meta = { kind, text: child.content } satisfies RawMeta;
       return raw;
     });

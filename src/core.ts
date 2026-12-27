@@ -1,12 +1,11 @@
-import MarkdownIt from 'markdown-it';
-import Token from 'markdown-it/lib/token.mjs';
+import MarkdownIt, { type Env, type Token } from 'markdown-it';
 import { diffArrays } from 'diff';
 import { createHash } from 'node:crypto';
 import { icon } from './icons';
 import { changedCells, CellChange } from './cell-review';
 import { colorMarkdown } from './text-colors';
 import { markdownBreaks } from './markdown-breaks';
-import { markdownSyntax, frontMatterRows, type RawMeta } from './markdown-syntax';
+import { attrText, markdownSyntax, frontMatterRows, rawMeta } from './markdown-syntax';
 import { limits } from './limits';
 import { t } from './i18n';
 
@@ -14,15 +13,17 @@ import { t } from './i18n';
 /** @deprecated Use limits.maxBytes; kept for callers that read the default. */
 export const MAX_BYTES = 512 * 1024;
 const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
+// linkify-it 6 turned both off: `example.com` would lose its link, and `https://user@host` would link to `https://user`.
+md.linkify.set({ fuzzyLink: true, urlAuth: true });
 md.use(colorMarkdown).use(markdownBreaks).use(markdownSyntax);
 export const escapeHtml = (s: string) => md.utils.escapeHtml(s);
 
 // Document content never creates navigable URLs or makes remote image requests.
-md.renderer.rules.link_open = (tokens, i) => `<span class="md-link" data-href="${escapeHtml(tokens[i].attrGet('href') ?? '')}" title="${escapeHtml(tokens[i].attrGet('href') ?? '')}">`;
+md.renderer.rules.link_open = (tokens, i) => `<span class="md-link" data-href="${escapeHtml(attrText(tokens[i], 'href') ?? '')}" title="${escapeHtml(attrText(tokens[i], 'href') ?? '')}">`;
 md.renderer.rules.link_close = () => '</span>';
 md.renderer.rules.image = (tokens, i, _options, env) => {
-  const src = tokens[i].attrGet('src') ?? '';
-  const resolved = (env as RenderOptions).imageUri?.(src);
+  const src = attrText(tokens[i], 'src') ?? '';
+  const resolved = hasImageUri(env) ? env.imageUri(src) : undefined;
   return resolved ? `<img class="markdown-image" data-source="${escapeHtml(src)}" src="${escapeHtml(resolved)}" alt="${escapeHtml(tokens[i].content)}" loading="lazy"><span class="image-fallback" hidden>${t('画像を読み込めません')}: ${escapeHtml(tokens[i].content)}</span>` : `<span class="image-placeholder">${t('画像')}: ${escapeHtml(tokens[i].content)} <small>${escapeHtml(src)}</small><small>${t('ワークスペース内のローカル画像をプレビューできます')}</small></span>`;
 };
 // HTML in documents is shown as source. Only attribute-free presentational tags render.
@@ -33,7 +34,7 @@ md.renderer.rules.review_inline = md.renderer.rules.review_block = (tokens, i) =
 md.renderer.rules.html_inline = (tokens, i) => `<code class="raw-html">${escapeHtml(tokens[i].content)}</code>`;
 export const alertLabel = (kind: string) => ({ note: t('注記'), tip: t('ヒント'), important: t('重要'), warning: t('警告'), caution: t('注意') } as Record<string, string>)[kind] ?? kind;
 md.renderer.rules.md_raw = (tokens, i) => {
-  const token = tokens[i], meta = token.meta as RawMeta, source = escapeHtml(token.content);
+  const token = tokens[i], meta = rawMeta(token), source = escapeHtml(token.content);
   switch (meta.kind) {
     case 'html': return SAFE_TAG.test(token.content) ? token.content.toLowerCase() : `<code class="raw-html">${source}</code>`;
     case 'comment': return `<span class="raw-comment" title="${t('HTMLコメント')}">${source}</span>`;
@@ -54,6 +55,7 @@ export function frontMatterHtml(source: string): string {
   return `<div class="frontmatter"><span class="frontmatter-label">${t('メタデータ')}</span>${body}</div>`;
 }
 export interface RenderOptions { imageUri?: (src: string) => string | undefined }
+function hasImageUri(env: Env | undefined): env is Env & Required<RenderOptions> { return typeof env?.imageUri === 'function'; }
 const defaultFence = md.renderer.rules.fence!;
 md.renderer.rules.fence = (tokens, i, options, env, self) => tokens[i].info.trim() === 'mermaid'
   ? diagramMarkup('', tokens[i].content) : defaultFence(tokens, i, options, env, self);
@@ -110,7 +112,7 @@ function shape(t: Token): string {
 }
 
 /** Inline emphasis only when the Markdown structure matches; never produce crossed tags. */
-function mergedRender(before: string, after: string, oldEnv: object, newEnv: object): string | undefined {
+function mergedRender(before: string, after: string, oldEnv: Env, newEnv: Env): string | undefined {
   const a = md.parse(before, oldEnv), b = md.parse(after, newEnv);
   let visibleChange = false;
   if (a.length !== b.length) return;
@@ -124,14 +126,14 @@ function mergedRender(before: string, after: string, oldEnv: object, newEnv: obj
         if (ac[j].content === bc[j].content) continue;
         if (bc[j].type !== 'text' && bc[j].type !== 'code_inline') return;
         const code = bc[j].type === 'code_inline';
-        const t = new Token('review_inline', '', 0);
+        const t = new MarkdownIt.Token('review_inline', '', 0);
         t.content = (code ? '<code>' : '') + textDifference(ac[j].content, bc[j].content) + (code ? '</code>' : '');
         bc[j] = t;
         visibleChange = true;
       }
     } else if (b[i].type === 'fence' || b[i].type === 'code_block') {
       if (a[i].content !== b[i].content) {
-        const t = new Token('review_block', '', 0);
+        const t = new MarkdownIt.Token('review_block', '', 0);
         t.content = `<pre><code>${textDifference(a[i].content, b[i].content)}</code></pre>`;
         b[i] = t;
         visibleChange = true;
@@ -142,9 +144,9 @@ function mergedRender(before: string, after: string, oldEnv: object, newEnv: obj
   return md.renderer.render(b, md.options, newEnv);
 }
 
-export function renderMarkdown(source: string, env: object = {}): string { return md.render(source, env); }
+export function renderMarkdown(source: string, env: Env = {}): string { return md.render(source, env); }
 
-function changedRender(before: string, after: string, oldEnv: object, newEnv: object): string {
+function changedRender(before: string, after: string, oldEnv: Env, newEnv: Env): string {
   const oldDiagram = mermaidSource(before), newDiagram = mermaidSource(after);
   if (oldDiagram !== undefined && newDiagram !== undefined && oldDiagram !== newDiagram) return diagramMarkup(oldDiagram, newDiagram);
   if (!before.trim() && after.trim()) return `<div class="added-block"><span class="change-label">${t('追加')}</span>${renderMarkdown(after, newEnv)}</div>`;

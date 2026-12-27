@@ -1,6 +1,5 @@
-import MarkdownIt from 'markdown-it';
-import type Token from 'markdown-it/lib/token.mjs';
-import { markdownSyntax, headingSlug, type RawMeta } from './markdown-syntax';
+import MarkdownIt, { type Token } from 'markdown-it';
+import { attrText, markdownSyntax, headingSlug, rawMeta } from './markdown-syntax';
 
 /** Link targets and heading anchors of a document. Shared by validation and navigation. */
 const md = new MarkdownIt({ html: true, linkify: false }).use(markdownSyntax);
@@ -19,10 +18,10 @@ export function documentLinks(source: string): DocumentLink[] {
   };
   const walk = (tokens: Token[], map: [number, number] | null) => {
     for (const token of tokens) {
-      const here = (token.map as [number, number] | null) ?? map;
-      if (token.type === 'link_open' && token.markup !== 'autolink') { const href = token.attrGet('href'); if (href) locate(href, here, 'link', rawHref(href, lines, here)); }
-      else if (token.type === 'image') { const src = token.attrGet('src'); if (src) locate(src, here, 'image', rawHref(src, lines, here)); }
-      else if (token.type === 'md_raw' && (token.meta as RawMeta).kind === 'wiki') locate((token.meta as RawMeta).target ?? '', here, 'wiki', token.content);
+      const here = token.map ?? map;
+      if (token.type === 'link_open' && token.markup !== 'autolink') { const href = attrText(token, 'href'); if (href) locate(href, here, 'link', rawHref(href, lines, here)); }
+      else if (token.type === 'image') { const src = attrText(token, 'src'); if (src) locate(src, here, 'image', rawHref(src, lines, here)); }
+      else if (token.type === 'md_raw' && rawMeta(token).kind === 'wiki') locate(rawMeta(token).target ?? '', here, 'wiki', token.content);
       if (token.children) walk(token.children, here);
     }
   };

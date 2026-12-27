@@ -1,12 +1,11 @@
-import MarkdownIt from 'markdown-it';
-import Token from 'markdown-it/lib/token.mjs';
+import MarkdownIt, { type Env, type Token } from 'markdown-it';
 import { Schema, Node as PMNode, Mark, NodeSpec, MarkSpec, DOMOutputSpec, TagParseRule } from 'prosemirror-model';
 import { schema as commonSchema, defaultMarkdownParser, defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer, MarkdownSerializerState } from 'prosemirror-markdown';
 import { withoutNumbering } from './table-numbering';
 import { tableNodes } from 'prosemirror-tables';
 import { colorMarkdown, flattenColorTokens, colorMarks, colorOpen, colorClose } from './text-colors';
 import { markdownBreaks } from './markdown-breaks';
-import { markdownSyntax, type RawMeta } from './markdown-syntax';
+import { attrText, markdownSyntax, rawMeta, type RawMeta } from './markdown-syntax';
 import { splitRow } from './cell-review';
 import { limits, byteLength } from './limits';
 import { t } from './i18n';
@@ -109,9 +108,9 @@ tokenizer.core.ruler.after('inline', 'table_paragraphs', state => {
     if (token.type === 'th_close' || token.type === 'td_close') cell = false;
     // `<br>` is the only line break a table cell can hold, so it is the default there.
     if (cell && token.type === 'inline') for (const child of token.children ?? []) if (child.type === 'hardbreak') child.meta = { ...child.meta, cell: true };
-    if (token.type === 'th_close' || token.type === 'td_close') expanded.push(new Token('paragraph_close', 'p', -1));
+    if (token.type === 'th_close' || token.type === 'td_close') expanded.push(new state.Token('paragraph_close', 'p', -1));
     expanded.push(token);
-    if (token.type === 'th_open' || token.type === 'td_open') expanded.push(new Token('paragraph_open', 'p', 1));
+    if (token.type === 'th_open' || token.type === 'td_open') expanded.push(new state.Token('paragraph_open', 'p', 1));
   }
   state.tokens = expanded;
 });
@@ -143,15 +142,15 @@ const parser = new MarkdownParser(richSchema, tokenizer, {
   softbreak: { node: 'soft_break', getAttrs: token => ({ indent: token.meta?.indent ?? null }) },
   em: { mark: 'em', getAttrs: token => ({ markup: token.markup === '_' ? '_' : null }) },
   strong: { mark: 'strong', getAttrs: token => ({ markup: token.markup === '__' ? '__' : null }) },
-  md_raw: { node: 'raw_inline', getAttrs: token => ({ source: token.content, kind: (token.meta as RawMeta).kind, text: rawText(token.meta as RawMeta, token.content) }) },
+  md_raw: { node: 'raw_inline', getAttrs: token => ({ source: token.content, kind: rawMeta(token).kind, text: rawText(rawMeta(token), token.content) }) },
   html_block: { block: 'raw_block', noCloseToken: true, getAttrs: token => ({ kind: /^\s*<!--/.test(token.content) ? 'comment' : 'html' }) },
   front_matter: { block: 'raw_block', noCloseToken: true, getAttrs: token => ({ kind: 'frontmatter', open: token.markup, close: token.info }) },
   math_block: { block: 'raw_block', noCloseToken: true, getAttrs: token => ({ kind: 'math', single: !!token.meta?.single }) },
   textColor: { mark: 'textColor', getAttrs: token => ({ color: token.attrGet('color') }) },
   highlight: { mark: 'highlight', getAttrs: token => ({ color: token.attrGet('color') }) },
   table: { block: 'table' }, thead: { ignore: true }, tbody: { ignore: true }, tr: { block: 'table_row' },
-  th: { block: 'table_header', getAttrs: t => ({ align: t.attrGet('style')?.replace('text-align:', '') ?? null }) },
-  td: { block: 'table_cell', getAttrs: t => ({ align: t.attrGet('style')?.replace('text-align:', '') ?? null }) },
+  th: { block: 'table_header', getAttrs: t => ({ align: attrText(t, 'style')?.replace('text-align:', '') ?? null }) },
+  td: { block: 'table_cell', getAttrs: t => ({ align: attrText(t, 'style')?.replace('text-align:', '') ?? null }) },
 });
 
 interface TableSource { rows: Map<string, string>; lines: string[]; delimiter: string; alignment: string }
@@ -274,8 +273,9 @@ const serializer: MarkdownSerializer = new MarkdownSerializer(nodeSerializers as
   ...defaultMarkdownSerializer.marks,
   em: emphasis('em', '*', '_'), strong: emphasis('strong', '**', '__'),
   strike: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
-  textColor: { open: (_state: unknown, mark: Mark) => colorOpen('textColor', mark.attrs.color), close: colorClose('textColor'), mixable: true, expelEnclosingWhitespace: true },
-  highlight: { open: (_state: unknown, mark: Mark) => colorOpen('highlight', mark.attrs.color), close: colorClose('highlight'), mixable: true, expelEnclosingWhitespace: true },
+  // HTML tags work next to any character. expelEnclosingWhitespace would insert spaces around them.
+  textColor: { open: (_state: unknown, mark: Mark) => colorOpen('textColor', mark.attrs.color), close: colorClose('textColor'), mixable: true },
+  highlight: { open: (_state: unknown, mark: Mark) => colorOpen('highlight', mark.attrs.color), close: colorClose('highlight'), mixable: true },
 } as never, { escapeExtraCharacters: /<(?=[A-Za-z!/?])/g });
 const cellSerializer = new MarkdownSerializer({ ...serializer.nodes,
   hard_break(state) { state.write('<br>'); },
@@ -289,12 +289,11 @@ const blockNode: Record<string, string> = {
 const nestedBlock = new Set([...Object.keys(blockNode), 'list_item_open', 'tr_open', 'th_open', 'td_open'].filter(type => type !== 'paragraph_open'));
 interface SourceBlock { id: string; start: number; end: number; raw: string; original: PMNode }
 interface Reference { href: string; title: string }
-interface ReferenceEnvironment { references?: Record<string, Reference> }
 export interface RichDocument { source: string; doc: PMNode; blocks: SourceBlock[]; gaps: string[]; eol: string; references: Record<string, Reference>; bullet: string; tables: Map<string, TableSource> }
 
 export function parseRichMarkdown(source: string): RichDocument {
   if (byteLength(source) > limits.maxBytes) throw new Error(t('編集できるファイルは{0}までです。', limits.label));
-  const environment: ReferenceEnvironment = {};
+  const environment: Env = {};
   const parsed = parser.parse(source, environment);
   const tokens = tokenizer.parse(source, {});
   const offsets = [0];
@@ -391,7 +390,7 @@ export function serializeRichMarkdown(model: RichDocument, doc: PMNode): string 
   // Keep their effective targets, including the first winner among duplicates,
   // so untouched raw reference links and images continue to resolve correctly.
   if (Object.keys(model.references).length) {
-    const environment: ReferenceEnvironment = {};
+    const environment: Env = {};
     tokenizer.parse(result, environment);
     const missing = Object.entries(model.references).filter(([label, ref]) => {
       const current = environment.references?.[label];
