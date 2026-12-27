@@ -287,4 +287,4 @@ VS Code / Cursorでリポジトリのルートフォルダを開き、F5で拡�
 
 ## 継続的なチェック
 
-GitHub Actionsでmainへのpushとプルリクエストに対し、型チェック・ユニットテスト・表／Mermaid／RichEditor／Webview全体のブラウザーテスト・VSIXの生成、LinuxでのVS Code・Cursor・Remote - SSH（同じランナーへのSSH接続）・Dev Containers、WindowsからWSLの拡張ホストテスト、VS Codeの実Webviewテスト、macOSのVoiceOverとWindowsのNVDAの読み上げテスト、Windows・macOSでのユニットテストを実行します。Cursorの実画面（`MARKDOWN_REVIEW_TARGET=cursor npm run test:ui`）はログイン済みのプロファイルで別途実行します。
+GitHub Actionsでプルリクエストに対し、型チェック・ユニットテスト・表／Mermaid／RichEditor／Webview全体のブラウザーテスト・VSIXの生成、LinuxでのVS Code・Cursor・Remote - SSH（同じランナーへのSSH接続）・Dev Containers、WindowsからWSLの拡張ホストテスト、VS Codeの実Webviewテスト、macOSのVoiceOverとWindowsのNVDAの読み上げテスト、Windows・macOSでのユニットテストを実行します。Cursorの実画面（`MARKDOWN_REVIEW_TARGET=cursor npm run test:ui`）はログイン済みのプロファイルで別途実行します。

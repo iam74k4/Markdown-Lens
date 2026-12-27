@@ -1,12 +1,15 @@
 name: Publish
-# Started by the owner from the Actions tab once a release is reviewed and merged.
-# Nothing here runs on push. Before the first run:
+# Runs when the owner pushes a version tag on main (scripts/version.sh tag).
+# Nothing here runs on a push to a branch. Before the first run:
 # - Visual Studio Marketplace: add a Trusted Publishing policy for publisher iam74k4,
 #   repository iam74k4/Markdown-Lens, workflow publish.yml and environment marketplace.
+# - Environment marketplace: allow the tag pattern v* (Deployment branches and tags),
+#   after protecting v* tags with a ruleset.
 # Add required reviewers to the marketplace environment to approve each publication.
 # Open VSX is not a target: Cursor users install the VSIX.
 on:
-  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
 concurrency:
@@ -14,14 +17,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    # Only a reviewed release on main is published.
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          # version.sh needs every tag and the history of main.
+          fetch-depth: 0
+      # Only a reviewed release on main is published: the tag must be on main, be the next
+      # number, and match package.json and CHANGELOG.md. scripts/version.sh tag checks the same.
+      - run: ./scripts/version.sh verify "$GITHUB_REF_NAME"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
@@ -32,7 +38,7 @@ jobs:
       - run: npm run build
       - name: Package the VSIX
         run: |
-          version=$(node -p "require('./package.json').version")
+          version=$(./scripts/version.sh show)
           npm run package -- --out "markdown-lens-$version.vsix"
           sha256sum "markdown-lens-$version.vsix"
       - uses: actions/upload-artifact@v4

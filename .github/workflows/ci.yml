@@ -1,7 +1,7 @@
 name: CI
+# Pull requests only: a pull request is tested as merged, so running again on
+# the push to main would repeat the same jobs.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
