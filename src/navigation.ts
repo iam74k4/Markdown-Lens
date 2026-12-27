@@ -60,7 +60,7 @@ export function navigation(getEditor: () => RichEditor | undefined, ready: () =>
   }
   $('toggle-find').addEventListener('click', () => toggleFind(!open()));
   $('find-close').addEventListener('click', () => toggleFind(false));
-  $('toggle-outline').addEventListener('click', () => toggleOutline($('outline-panel').hidden));
+  $('toggle-outline').addEventListener('click', () => toggleOutline(Boolean($('outline-panel').hidden)));
   $('outline-close').addEventListener('click', () => toggleOutline(false));
   for (const id of ['find-query','find-case','find-changes']) $(id).addEventListener('input', () => { active = 0; schedule(); });
   $('find-next').addEventListener('click', () => jump(1)); $('find-previous').addEventListener('click', () => jump(-1));
