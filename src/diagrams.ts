@@ -1,5 +1,5 @@
 import mermaid from 'mermaid';
-import type { FlowDB } from 'mermaid/dist/diagrams/flowchart/flowDb';
+import type { FlowDB } from 'mermaid/dist/diagrams/flowchart/flowDb.js';
 import { flowDifference, FlowGraph, FlowDiff } from './flow-diff';
 import { t } from './i18n';
 
