@@ -351,7 +351,7 @@
   },
   "dependencies": {
     "diff": "10.0.1",
-    "iconv-lite": "0.7.3",
+    "iconv-lite": "1.1.0",
     "katex": "0.19.1",
     "markdown-it": "15.2.1",
     "mermaid": "11.17.2",
